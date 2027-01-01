@@ -17,6 +17,9 @@
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
+      "$properties": {
+        "EnableMouseLockOption": false
+      },
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$path": "src/StarterPlayer/StarterPlayerScripts"
@@ -26,7 +29,8 @@
       "$className": "Workspace",
       "$properties": {
         "SignalBehavior": "Deferred",
-        "StreamingEnabled": true
+        "StreamingEnabled": true,
+        "FallenPartsDestroyHeight": -150
       },
       "$path": "src/Workspace",
       "$ignoreUnknownInstances": true

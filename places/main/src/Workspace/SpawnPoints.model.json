@@ -1,0 +1,334 @@
+{
+  "className": "Folder",
+  "children": [
+    {
+      "name": "SpawnPoint1",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1094,
+              9.6,
+              -1240
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint2",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1066,
+              9.6,
+              -1240
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint3",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1080,
+              9.6,
+              -1226
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint4",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1094,
+              9.6,
+              -1226
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint5",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1066,
+              9.6,
+              -1226
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint6",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1104,
+              9.6,
+              -1234
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "SpawnPoint7",
+      "className": "SpawnLocation",
+      "properties": {
+        "Anchored": true,
+        "Neutral": true,
+        "Duration": 4,
+        "CanCollide": false,
+        "CanQuery": false,
+        "CanTouch": false,
+        "CastShadow": false,
+        "Transparency": 1,
+        "Size": {
+          "Vector3": [
+            4,
+            1,
+            4
+          ]
+        },
+        "CFrame": {
+          "CFrame": {
+            "position": [
+              -1056,
+              9.6,
+              -1234
+            ],
+            "orientation": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
