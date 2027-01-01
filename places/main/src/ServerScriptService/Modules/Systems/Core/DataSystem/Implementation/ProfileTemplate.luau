@@ -1,0 +1,35 @@
+--!strict
+
+-- Owned things are maps keyed by their own id, so one profile can't hold the same one twice.
+-- Keep every table either a list or string-keyed: a DataStore drops keys from mixed tables.
+export type Profile = {
+	Version: number,
+	Currency: { Cash: number, Bank: number },
+	Inventory: { Items: { [string]: number } },
+	Vehicles: { Owned: { [string]: { Model: string } } },
+	Properties: { Owned: { [string]: { AcquiredAt: number } } },
+	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
+	Progression: { Level: number, Experience: number },
+	Gang: { Id: string, Rank: string },
+	Businesses: { Owned: { [string]: { AcquiredAt: number } } },
+}
+
+local Module = {}
+
+Module.Template = {
+	Version = 1,
+	Currency = { Cash = 0, Bank = 0 },
+	Inventory = { Items = {} },
+	Vehicles = { Owned = {} },
+	Properties = { Owned = {} },
+	Cosmetics = { Owned = {}, Equipped = {} },
+	Progression = { Level = 1, Experience = 0 },
+	Gang = { Id = "", Rank = "" },
+	Businesses = { Owned = {} },
+} :: Profile
+
+-- Migrations[n] changes a version n profile into version n + 1. New fields need none: a loaded
+-- profile gets every missing field from Template. Raise Template.Version with each one added.
+Module.Migrations = {} :: { [number]: (data: any) -> () }
+
+return Module
