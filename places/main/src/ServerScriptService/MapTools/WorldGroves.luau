@@ -2,9 +2,11 @@
 
 --[[
 	Plants the open ground that no district uses: groves with clearings on the grass,
-	palms behind the beaches, and yard goods on bare industrial paving.
+	palms behind the beaches, yard goods on bare industrial paving, and lamps, benches,
+	and planters on bare plazas.
 ]]
 
+const WorldLayout = require("./WorldLayout")
 const WorldPlants = require("./WorldPlants")
 const WorldProps = require("./WorldProps")
 const WorldStreetscape = require("./WorldStreetscape")
@@ -51,9 +53,9 @@ const YARD_GOODS = {
 	"Pallet",
 	"DumpsterClosed",
 	"CargoCrate",
-	"PlanterLong",
 	"StreetBarrel",
 }
+const PLAZA_GOODS = { "StreetLight", "PlanterLong", "Bench", "StreetLight", "PlanterRound" }
 
 local Module = {}
 
@@ -105,6 +107,8 @@ end
 ]]
 function Module.buildAsync(field: WorldTerrain.Field, roads: Instance, parent: Instance)
 	const CLEAR = Vector3.new(18, 14, 18)
+	-- Crates are long, and must not end up across a doorway.
+	const YARD_CLEAR = Vector3.new(34, 14, 34)
 	local random = Random.new(SEED)
 	for column = -EDGE, EDGE, STEP do
 		task.wait()
@@ -128,7 +132,10 @@ function Module.buildAsync(field: WorldTerrain.Field, roads: Instance, parent: I
 				or field.GetRoad(point) < ROAD_GAP
 				or (point - PRISON_CENTER).Magnitude < PRISON_REACH
 				or not isLevel(field, x, z, height)
-				or not WorldStreetscape.isEmpty(Vector3.new(x, height + 8, z), CLEAR)
+				or not WorldStreetscape.isEmpty(
+					Vector3.new(x, height + 8, z),
+					if planting then CLEAR else YARD_CLEAR
+				)
 				or not isClearOfRoads(x, z, height, roads)
 			then
 				continue
@@ -136,9 +143,10 @@ function Module.buildAsync(field: WorldTerrain.Field, roads: Instance, parent: I
 			if planting then
 				plantSpot(field, Vector3.new(x, height - 0.3, z), planting, random, parent)
 			else
-				local spot = CFrame.new(x, height, z)
-				local turned = spot * CFrame.Angles(0, random:NextNumber(0, 2 * math.pi), 0)
-				WorldProps.place(pick(YARD_GOODS, random), turned, parent)
+				local isIndustrial = WorldLayout.isInDistrict(point, "IndustrialDistrict")
+				local goods = if isIndustrial then YARD_GOODS else PLAZA_GOODS
+				local turn = CFrame.Angles(0, random:NextInteger(0, 3) * math.pi / 2, 0)
+				WorldProps.place(pick(goods, random), CFrame.new(x, height, z) * turn, parent)
 			end
 		end
 	end
