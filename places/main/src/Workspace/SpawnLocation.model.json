@@ -7,7 +7,7 @@
     "Size": { "Vector3": [12, 1, 12] },
     "CFrame": {
       "CFrame": {
-        "position": [0, 0.5, 0],
+        "position": [-1080, 11.1, -1240],
         "orientation": [
           [1, 0, 0],
           [0, 1, 0],
