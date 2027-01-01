@@ -14,10 +14,12 @@ const WorldMarina = require("./WorldMarina")
 const WorldPlants = require("./WorldPlants")
 const WorldPrison = require("./WorldPrison")
 const WorldRoads = require("./WorldRoads")
+const WorldSkyline = require("./WorldSkyline")
 const WorldSouthside = require("./WorldSouthside")
 const WorldStreetscape = require("./WorldStreetscape")
 const WorldSuburbs = require("./WorldSuburbs")
 const WorldTerrain = require("./WorldTerrain")
+const WorldTuning = require("./WorldTuning")
 
 const ROOT_NAME = "SolmareBay"
 const MAX_PART_SIZE = 2048
@@ -509,6 +511,8 @@ function Module.buildAsync(): Folder
 	WorldGroves.buildAsync(field, transport, vegetation)
 	WorldInteriors.buildAsync(root)
 	WorldLighting.buildAsync(root)
+	WorldSkyline.buildAsync(root)
+	WorldTuning.buildAsync(root, transport)
 	return root
 end
 

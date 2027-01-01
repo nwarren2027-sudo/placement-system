@@ -364,6 +364,16 @@ local function addRamps(network: Network)
 					end
 				end
 
+				-- Inside a tight highway bend the offset path kinks back on itself.
+				for _ = 1, 16 do
+					local before = points[1]
+					for index = 2, #points - 1 do
+						local point = points[index]
+						points[index] = point:Lerp((before + points[index + 1]) / 2, 0.5)
+						before = point
+					end
+				end
+
 				-- Measured along the ramp, since the inside of a bend is shorter.
 				local lengths = { [descentStart] = 0 }
 				for index = descentStart + 1, #points do
@@ -813,6 +823,12 @@ function Module.layStrip(road: Road, strip: Strip, parent: Instance)
 			return
 		end
 		local from, to = extend(first, first - 1), extend(last, last + 1)
+		-- Inside a tight bend a strip folds back, and the piece would lie across the road.
+		const FOLDED = math.rad(50)
+		local along = flatten(road.Points[last] - road.Points[first])
+		if along:Angle(flatten(to - from), false) > FOLDED then
+			return
+		end
 		local overlap = 0
 		if not strip.IsMarking then
 			-- Pieces turned from each other open a crack along the outside of a bend.

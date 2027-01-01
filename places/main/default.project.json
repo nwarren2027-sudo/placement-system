@@ -22,7 +22,8 @@
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
-        "SignalBehavior": "Deferred"
+        "SignalBehavior": "Deferred",
+        "StreamingEnabled": true
       },
       "$path": "src/Workspace",
       "$ignoreUnknownInstances": true
