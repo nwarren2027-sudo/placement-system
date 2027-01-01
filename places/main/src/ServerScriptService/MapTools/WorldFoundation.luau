@@ -4,10 +4,12 @@ const WorldBeach = require("./WorldBeach")
 const WorldBridges = require("./WorldBridges")
 const WorldCommercial = require("./WorldCommercial")
 const WorldDowntown = require("./WorldDowntown")
+const WorldGroves = require("./WorldGroves")
 const WorldIndustrial = require("./WorldIndustrial")
 const WorldInteriors = require("./WorldInteriors")
 const WorldIslands = require("./WorldIslands")
 const WorldLayout = require("./WorldLayout")
+const WorldLighting = require("./WorldLighting")
 const WorldMarina = require("./WorldMarina")
 const WorldPlants = require("./WorldPlants")
 const WorldPrison = require("./WorldPrison")
@@ -74,30 +76,6 @@ local function createPart(name: string, size: Vector3, cframe: CFrame, color: Co
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	return part
-end
-
-local function createLabel(text: string, position: Vector3, parent: Instance)
-	local anchor = createPart(text, Vector3.one, CFrame.new(position), Color3.new(1, 1, 1))
-	anchor.Transparency = 1
-	anchor.CanCollide = false
-	anchor.CanQuery = false
-	anchor.CanTouch = false
-
-	local billboard = Instance.new("BillboardGui")
-	billboard.Size = UDim2.fromOffset(#text * 7 + 10, 17)
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
-	label.BackgroundTransparency = 0.25
-	label.Font = Enum.Font.GothamBold
-	label.Text = text
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextSize = 11
-	label.Parent = billboard
-
-	billboard.Parent = anchor
-	anchor.Parent = parent
 end
 
 local function buildOceanBoundary(parent: Instance)
@@ -319,21 +297,6 @@ local function buildCity(
 	end
 end
 
-local function buildDistrictLabels(labels: Instance)
-	for _, district in WorldLayout.Districts do
-		local center = district.Zones[1].Center
-		local position = Vector3.new(center.X, district.Buildings.MaxHeight + 300, center.Y)
-		createLabel(district.Label, position, labels)
-	end
-	for _, territory in WorldSouthside.Territories do
-		local center = territory.Center
-		createLabel(territory.Label, Vector3.new(center.X, 200, center.Y), labels)
-	end
-	local beach = WorldLayout.BeachDistrict
-	local center = beach.Zones[1].Center
-	createLabel(beach.Label, Vector3.new(center.X, 450, center.Y), labels)
-end
-
 local function createDeck(name: string, from: Vector3, to: Vector3, width: number, color: Color3)
 	local thickness = 2
 	local length = (to - from).Magnitude
@@ -352,8 +315,8 @@ local function buildBoatRoute(route: WorldLayout.Route, parent: Instance)
 			Color3.new(1, 1, 1)
 		)
 		line.CanCollide = false
-		line.Material = Enum.Material.Neon
-		line.Transparency = 0.4
+		-- Only later boat traffic needs the route, not players.
+		line.Transparency = 1
 		line.Parent = parent
 	end
 end
@@ -392,31 +355,6 @@ local function buildLandmarks(field: WorldTerrain.Field, parent: Instance)
 	end
 end
 
-local function buildOverviewMarkers(parent: Instance)
-	for _, label in WorldLayout.IslandLabels do
-		local position = Vector3.new(label.Position.X, label.Height, label.Position.Y)
-		createLabel(label.Text, position, parent)
-	end
-
-	local scaleBar = createPart(
-		"ScaleBar1000Studs",
-		Vector3.new(1000, 4, 40),
-		CFrame.new(-3400, 4, 3700),
-		Color3.fromRGB(255, 220, 60)
-	)
-	scaleBar.Parent = parent
-	createLabel("Scale: 1000 studs", Vector3.new(-3400, 40, 3700), parent)
-
-	local northArrow = createPart(
-		"NorthArrow",
-		Vector3.new(40, 4, 500),
-		CFrame.new(-4250, 4, -3600),
-		Color3.fromRGB(255, 80, 60)
-	)
-	northArrow.Parent = parent
-	createLabel("North", Vector3.new(-4250, 40, -3950), parent)
-end
-
 local function buildMangroves(field: WorldTerrain.Field, parent: Instance)
 	local random = Random.new(LAYOUT_SEED)
 	for _, marsh in WorldLayout.Marshes do
@@ -439,6 +377,39 @@ local function buildMangroves(field: WorldTerrain.Field, parent: Instance)
 				local name = if random:NextNumber() < 0.7 then "Mangrove" else "SmallMangrove"
 				WorldPlants.plant(name, foot, random:NextNumber(1.3, 2.3), random, parent)
 			end
+		end
+	end
+end
+
+-- Where a hill road bends, the ground can rise through its surface.
+local function clearRoadsAsync(transport: Instance)
+	const CLEARANCE = 4
+	local ground = RaycastParams.new()
+	ground.FilterType = Enum.RaycastFilterType.Include
+	ground.FilterDescendantsInstances = { workspace.Terrain }
+	for index, road in transport:GetDescendants() do
+		if index % 4000 == 0 then
+			task.wait()
+		end
+		if not road:IsA("Part") or road.Name ~= "Road" or road.Shape ~= Enum.PartType.Block then
+			continue
+		end
+		local top = road.CFrame * CFrame.new(0, road.Size.Y / 2, 0)
+		local isCovered = false
+		for across = -0.45, 0.45, 0.15 do
+			for along = -0.48, 0.48, 0.16 do
+				local spot = top * Vector3.new(road.Size.X * across, 0.05, road.Size.Z * along)
+				local above = spot + Vector3.yAxis * CLEARANCE
+				isCovered = isCovered
+					or workspace:Raycast(above, -Vector3.yAxis * CLEARANCE, ground) ~= nil
+			end
+		end
+		if isCovered then
+			workspace.Terrain:FillBlock(
+				top * CFrame.new(0, CLEARANCE / 2 - 0.5, 0),
+				Vector3.new(road.Size.X, CLEARANCE, road.Size.Z),
+				Enum.Material.Air
+			)
 		end
 	end
 end
@@ -497,7 +468,6 @@ function Module.buildAsync(): Folder
 		existing:Destroy()
 	end
 	local root = createFolder(ROOT_NAME, workspace)
-	local labels = createFolder("OverviewLabels", root)
 	buildOceanBoundary(createFolder("OceanBoundary", root))
 	local transport = createFolder("Transport", root)
 	local parking = createFolder("Parking", transport)
@@ -521,8 +491,8 @@ function Module.buildAsync(): Folder
 	addShoreRocks(field)
 	styleTerrain()
 
-	buildDistrictLabels(labels)
 	buildRoutesAsync(field, network, transport)
+	clearRoadsAsync(transport)
 	local landmarks = createFolder("Landmarks", root)
 	buildLandmarks(field, landmarks)
 	WorldDowntown.buildAsync(field, network, districts, landmarks)
@@ -534,9 +504,11 @@ function Module.buildAsync(): Folder
 	WorldBeach.buildAsync(field, network, districts, landmarks, parking)
 	WorldPrison.buildAsync(districts, landmarks)
 	WorldIslands.buildAsync(field, islands, districts, landmarks)
-	buildMangroves(field, createFolder("Vegetation", root))
-	buildOverviewMarkers(labels)
+	local vegetation = createFolder("Vegetation", root)
+	buildMangroves(field, vegetation)
+	WorldGroves.buildAsync(field, transport, vegetation)
 	WorldInteriors.buildAsync(root)
+	WorldLighting.buildAsync(root)
 	return root
 end
 

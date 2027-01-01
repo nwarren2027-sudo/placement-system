@@ -70,11 +70,6 @@ export type Dock = {
 	Position: Vector2,
 	Size: Vector2,
 }
-export type PlaceLabel = {
-	Text: string,
-	Position: Vector2,
-	Height: number,
-}
 
 const ISLAND_POINTS = 24
 
@@ -1312,18 +1307,6 @@ Module.Landmarks = {
 		Color = Color3.fromRGB(130, 75, 50),
 	},
 } :: { Landmark }
-
-Module.IslandLabels = {
-	{ Text = "Prison Island", Position = Vector2.new(2900, -4020), Height = 260 },
-	{ Text = "Luxury Island", Position = Vector2.new(99, -4250), Height = 180 },
-	{ Text = "Resort Island", Position = Vector2.new(1040, -3120), Height = 220 },
-	{ Text = "Fishing Island", Position = Vector2.new(60, -430), Height = 230 },
-	{ Text = "Mangrove Island", Position = Vector2.new(900, -690), Height = 200 },
-	{ Text = "Remote Island", Position = Vector2.new(700, 3530), Height = 240 },
-	{ Text = "North Causeway", Position = Vector2.new(585, -1500), Height = 130 },
-	{ Text = "South Causeway", Position = Vector2.new(560, 1500), Height = 130 },
-	{ Text = "Prison Bridge", Position = Vector2.new(2620, -2700), Height = 130 },
-} :: { PlaceLabel }
 
 Module.SpawnPosition = Vector2.new(-1080, -1240)
 
