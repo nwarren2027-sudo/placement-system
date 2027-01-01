@@ -107,7 +107,7 @@ local function layOutBank(room: Room)
 	WorldRooms.addBackRooms(room, -room.Width / 2, room.Width / 2, BACK, {
 		{
 			Name = "Vault",
-			Share = 1,
+			Share = 1.25,
 			Fit = WorldRooms.vault,
 			Floor = "Concrete",
 			Front = "Vault",
@@ -153,6 +153,7 @@ local function layOutBank(room: Room)
 		for _, spot in { 0.45, 0.78 } do
 			addDesk(lobby, side * x * spot, z - 9, 0)
 			put(lobby, "Kitchen_DiningChair", side * x * spot, z - 13.4, 180)
+			put(lobby, "ArtBoats", side * (x - 0.25), z * spot, side * 90, 7)
 		end
 	end
 	put(lobby, "Rug 2", 0, 0, 90)
@@ -181,7 +182,8 @@ local function layOutConvenience(room: Room)
 	put(shop, "ShopShelfB", counterX, -z + 1, 0)
 	put(shop, "ATM", -x + 1.2, -z + 3.5, -90)
 	local from = if isSmall then z - 5 else z - 6
-	for aisle = -x + 7, x - 12, 9 do
+	-- A small shop has its restroom in the corner the first aisle would reach.
+	for aisle = if isSmall then -x + 16 else -x + 7, x - 12, 9 do
 		if isClearOfDoor(shop, aisle, 1) then
 			for spot = -z + 12, from - 2, 4.8 do
 				put(shop, "ShopShelfA", aisle - 1.4, spot, 90)
@@ -196,6 +198,32 @@ local function layOutConvenience(room: Room)
 		put(shop, "ShopShelfA", -8, z - 1.6, 0)
 	else
 		lineSide(shop, 1, "DrinksFridge", 7, 2.7, z - 23, z - 1)
+	end
+end
+
+-- A velvet tray with gold on it, for the top of a glass case.
+local function addJewels(room: Room, x: number, z: number)
+	const HEIGHT = 2.9
+	local tray = box(
+		room,
+		"JewelTray",
+		Vector3.new(x, HEIGHT, z),
+		Vector3.new(2, 0.12, 1.4),
+		rgb(36, 28, 62),
+		Enum.Material.Fabric
+	)
+	WorldRooms.decorate(tray)
+	for index, color in { rgb(236, 190, 84), rgb(214, 232, 244), rgb(236, 190, 84) } do
+		local jewel = box(
+			room,
+			"Jewel",
+			Vector3.new(x + (index - 2) * 0.6, HEIGHT + 0.14, z),
+			Vector3.new(0.34, 0.16, 0.34),
+			color,
+			if index == 2 then Enum.Material.Glass else Enum.Material.Metal
+		)
+		jewel.Reflectance = 0.3
+		WorldRooms.decorate(jewel)
 	end
 end
 
@@ -220,11 +248,12 @@ local function layOutJewelry(room: Room)
 		for index = 0, 2 do
 			put(shop, "Display_Case_Half", side * (8 + index * 3), -2, 0)
 			put(shop, "Display_Case_Half", side * (8 + index * 3), 0.9, 180)
+			addJewels(shop, side * (8 + index * 3), -2)
+			addJewels(shop, side * (8 + index * 3), 0.9)
 		end
 		put(shop, "PottedPlant", side * 8.5, -z + 2.4, 0)
 	end
 	addCounter(shop, 0, z - 7, 2)
-	put(shop, "ArmChair", -x + 7, z - 3, 0)
 end
 
 local function layOutClothing(room: Room)
@@ -248,23 +277,22 @@ local function layOutClothing(room: Room)
 		end
 	end
 	addCounter(shop, x * 0.5, z - 6, 2)
-	put(shop, "ArmChair", -x * 0.5, z - 6, 0)
 end
 
 local function layOutRestaurant(room: Room)
-	const BACK = 15
+	local backDepth = math.min(15, room.Depth * 0.45)
 	local x = room.Width / 2
-	WorldRooms.addBackRooms(room, -x, x, BACK, {
+	WorldRooms.addBackRooms(room, -x, x, backDepth, {
 		{ Name = "Restroom", Share = 0.9, Fit = WorldRooms.restroom },
 		{ Name = "Kitchen", Share = 2.2, Fit = WorldRooms.kitchen, Front = "Hatch" },
 		{ Name = "Cold Store", Share = 0.8, Fit = WorldRooms.storage, Floor = "Concrete" },
 	})
-	local dining = openFront(room, BACK, "DiningRoom", "Wood")
+	local dining = openFront(room, backDepth, "DiningRoom", "Wood")
 	local z = dining.Depth / 2
 	for _, side in { -1, 1 } do
 		lineSide(dining, side, "DinerBooth", 8, 3, -z + 2, z - 6)
 		for tableX = 9.5, x - 12, 10 do
-			for tableZ = -z + 8, z - 8, 8 do
+			for tableZ = math.min(-z + 8, 0), math.max(z - 8, 0), 8 do
 				addTable(dining, side * tableX, tableZ)
 			end
 		end
@@ -284,14 +312,14 @@ local function layOutDealership(room: Room)
 		put(hall, "ArtCoast", side * x * 0.5, z - 0.3, 0, 6)
 		put(hall, "FilingCabinet", side * 7.4, z - 1.4, 0)
 		put(hall, "PottedPlant", side * (x - 2), z - 2, 0)
-		put(hall, "WoodBench", side * (x - 1.6), -z + 6, side * 90)
 	end
 end
 
 local function addReception(front: Room, z: number)
 	local x = front.Width / 2
-	local sections = 3
-	addCounter(front, 0, z, sections)
+	for index = -1, 1 do
+		put(front, "ShopCounter", index * 4.8, z, 0)
+	end
 	put(front, "Computer", -4.8, z, 0, 3.2)
 	put(front, "Study_OfficeChair", -3, z + 3, 0)
 	put(front, "Study_OfficeChair", 3, z + 3, 0)
@@ -318,7 +346,7 @@ local function layOutWings(
 ): (Room, Room)
 	local x, z = room.Width / 2, room.Depth / 2
 	local sideFrom, sideTo = -z + depths.Front, z - depths.Back
-	WorldRooms.addBackRooms(room, -x, x, depths.Back, rooms.Back)
+	WorldRooms.addBackRooms(room, -x, x, depths.Back, rooms.Back, x - depths.Side - 4)
 	WorldRooms.addSideRooms(room, -1, sideFrom, sideTo, depths.Side, rooms.Left)
 	WorldRooms.addSideRooms(room, 1, sideFrom, sideTo, depths.Side, rooms.Right)
 	local front = openFront(room, room.Depth - depths.Front, names.Front, "Marble")
@@ -370,9 +398,9 @@ local function layOutPolice(room: Room)
 				{ Name = "Equipment", Share = 1.3, Fit = WorldRooms.evidence, Floor = "Concrete" },
 			},
 			Back = {
-				{ Name = "Chief", Share = 1, Fit = WorldRooms.office, Floor = "Carpet" },
-				{ Name = "Briefing", Share = 1.8, Fit = WorldRooms.briefing, Floor = "Carpet" },
-				{ Name = "Break Room", Share = 1, Fit = WorldRooms.staffRoom },
+				{ Name = "Chief", Share = 1.8, Fit = WorldRooms.office, Floor = "Carpet" },
+				{ Name = "Briefing", Share = 1.4, Fit = WorldRooms.briefing, Floor = "Carpet" },
+				{ Name = "Break Room", Share = 1.8, Fit = WorldRooms.staffRoom },
 			},
 		}
 	)
@@ -398,24 +426,24 @@ local function layOutHospital(room: Room)
 			},
 			Right = {
 				{ Name = "Pharmacy", Share = 1, Fit = WorldRooms.pharmacy },
-				{ Name = "Restroom", Share = 1, Fit = WorldRooms.restroom },
-				{ Name = "Ward B", Share = 2, Fit = WorldRooms.ward },
+				{ Name = "Doctor", Share = 1, Fit = WorldRooms.office, Floor = "Carpet" },
+				{ Name = "Restroom", Share = 0.8, Fit = WorldRooms.restroom },
+				{ Name = "Ward B", Share = 1.6, Fit = WorldRooms.ward },
 			},
 			Back = {
-				{ Name = "Doctor", Share = 1, Fit = WorldRooms.office, Floor = "Carpet" },
-				{ Name = "Surgery", Share = 1.4, Fit = WorldRooms.surgery },
+				{ Name = "Surgery", Share = 1.2, Fit = WorldRooms.surgery },
 				{ Name = "Staff Room", Share = 1, Fit = WorldRooms.staffRoom },
 			},
 		}
 	)
 	addReception(lobby, lobby.Depth / 2 - 6)
-	put(hall, "MedicalBed", -hall.Width / 2 + 2.4, hall.Depth / 2 - 5, 0)
+	put(hall, "MedicalBed", 0, hall.Depth / 2 - 4.6, 0)
 end
 
 const HEADQUARTERS: { [string]: (room: Room) -> () } = {
 	["Brickyard Social Club"] = function(room)
 		put(room, "Rug 2", 0, 0, 0)
-		put(room, "RecordPlayer", room.Width / 2 - 2, 3, 90)
+		put(room, "Jukebox", room.Width / 2 - 2, 3, 90)
 	end,
 	["Palmetto Billiards"] = function(room)
 		put(room, "PoolTable", -5, 0, 90)
@@ -471,6 +499,12 @@ local function layOutHeadquarters(room: Room, name: string)
 	WorldRooms.markZone(bay, "Garage")
 	WorldRooms.light(bay, 0, 0)
 	lineSide(bay, 1, "Metal Shelf", 6.4, 1.4, 0, bay.Depth / 2 - 6)
+	for _, item in room.Model:GetChildren() do
+		if KEPT[item.Name] and item:IsA("Model") then
+			-- Leaves room to walk past it on the side with the way through.
+			item:PivotTo(item:GetPivot() + room.Frame.RightVector * 2.5)
+		end
+	end
 
 	local left, back = lounge.Width / 2, lounge.Depth / 2
 	for index = 0, 2 do
@@ -492,7 +526,10 @@ local function layOutWarehouse(room: Room)
 	const DEPTH = 13
 	local x, z = room.Width / 2, room.Depth / 2
 	local edge = math.min(-x + 30, x - 16)
-	clear(carve(room, -x, edge + 2, z - DEPTH - 3, z))
+	clear(carve(room, -x, edge + 2, z - DEPTH - 6, z))
+	clear(carve(room, edge, edge + 12, z - 6, z))
+	clear(carve(room, room.DoorX - 6, room.DoorX + 6, -z, z - DEPTH))
+	WorldRooms.light(room, room.DoorX, -z + 9)
 	WorldRooms.markZone(room, "WarehouseFloor")
 	local specs: { WorldRooms.RoomSpec } = {
 		{ Name = "Office", Share = 1, Fit = WorldRooms.office, Floor = "Carpet" },
@@ -531,13 +568,51 @@ local function layOutApartments(room: Room)
 	put(lobby, "PottedPlant", x - 7, LOBBY / 2 - 2.8, 0)
 end
 
-local function layOutHome(room: Room)
-	const SMALL = 20
-	local bath = if room.Depth < SMALL then 6.4 else 8.6
+-- Two homes behind two front doors, with the party wall between them.
+local function layOutDuplex(room: Room)
 	local x, z = room.Width / 2, room.Depth / 2
-	local width = math.clamp(room.Width * 0.4, 12.4, 17)
-	-- The bedrooms go to the side away from the front door.
+	for side, name in { [-1] = "Left Home", [1] = "Right Home" } do
+		local from, to = math.min(side * 0.6, side * x), math.max(side * 0.6, side * x)
+		local home = carve(room, from, to, -z, z)
+		WorldRooms.markZone(home, name)
+		WorldRooms.studio(home)
+	end
+end
+
+-- A wing too narrow for rooms along its side: they go across the far end.
+local function layOutNarrowHome(room: Room)
+	const BACK = 15
+	local x = room.Width / 2
+	WorldRooms.addBackRooms(room, -x, x, BACK, {
+		{ Name = "Bedroom", Share = 1.5, Fit = WorldRooms.bedroom, Floor = "Carpet" },
+		{ Name = "Bathroom", Share = 1, Fit = WorldRooms.bathroom },
+	})
+	local living = carve(room, -x, x, -room.Depth / 2, room.Depth / 2 - BACK)
+	local z = living.Depth / 2
+	WorldRooms.markZone(living, "LivingRoom")
+	put(living, "Fridge", -x + 1.8, z - 9, -90)
+	put(living, "Stove", -x + 1.6, z - 13.2, -90)
+	put(living, "KitchenSink", -x + 1.5, z - 17.6, -90)
+	put(living, "Couch_Double", x - 2.4, 0, 90)
+	put(living, "Furniture_CoffeeTable", x - 6.8, 0, 90)
+	put(living, "ArtCoast", x - 0.25, 0, 90, 5)
+end
+
+local function layOutHome(room: Room)
+	const BATH, NARROW = 7.9, 26
+	if room.Model:GetAttribute("HouseStyle") == "Duplex" then
+		layOutDuplex(room)
+		return
+	elseif room.Width < NARROW then
+		layOutNarrowHome(room)
+		return
+	end
+	local bath = if room.Depth < 24 then BATH else 8.6
+	local x, z = room.Width / 2, room.Depth / 2
+	-- The bedrooms go to the side away from the front door, and stop short of it.
 	local side = if room.DoorX > 0 then -1 else 1
+	local width = math.clamp(room.Width * 0.4, 12.4, 17)
+	width = math.min(width, x + math.abs(room.DoorX) - 3.6)
 	local specs: { WorldRooms.RoomSpec } = {
 		{
 			Name = "Bedroom",

@@ -242,9 +242,17 @@ end
 
 --[[
 	A row of rooms along the back wall from x1 to x2, reaching this deep. Their doors
-	face the front.
+	face the front, and stay within doorReach of the middle when side rooms would
+	block the ones at the ends.
 ]]
-local function addBackRooms(room: Room, x1: number, x2: number, depth: number, specs: { RoomSpec })
+local function addBackRooms(
+	room: Room,
+	x1: number,
+	x2: number,
+	depth: number,
+	specs: { RoomSpec },
+	doorReach: number?
+)
 	local height = getWallHeight(room)
 	local back = room.Depth / 2
 	local front = back - depth
@@ -261,7 +269,8 @@ local function addBackRooms(room: Room, x1: number, x2: number, depth: number, s
 		local low = if index == 1 and x1 <= -room.Width / 2 then 0 else THICKNESS / 2
 		local high = if index == #specs and x2 >= room.Width / 2 then 0 else THICKNESS / 2
 		local own = carve(room, x + low, x + width - high, front + THICKNESS / 2, back)
-		own.DoorX = 0
+		local limit = doorReach or math.huge
+		own.DoorX = math.clamp(middle, -limit, limit) - middle
 		if spec.Front == "Open" then
 			table.insert(openings, WorldPrisonHalls.gap(middle, width - THICKNESS, height))
 		elseif spec.Front == "Hatch" then
@@ -294,7 +303,7 @@ local function addBackRooms(room: Room, x1: number, x2: number, depth: number, s
 				end
 			end
 		else
-			table.insert(openings, WorldPrisonHalls.gap(middle, doorway, DOOR_HEIGHT))
+			table.insert(openings, WorldPrisonHalls.gap(middle + own.DoorX, doorway, DOOR_HEIGHT))
 		end
 		addRoom(own, spec)
 		if spec.Front ~= "Open" and room.Height >= LOW_CEILING + 1.5 then
@@ -475,11 +484,12 @@ function Module.kitchen(room: Room)
 		end
 	end
 	-- Beside the hatch, where plates go out.
-	local prep = (room.Width * 0.4) // 4.8
-	for index = 1, prep do
-		put(room, "ShopCounter", x - 1 - index * 4.8 + 2.4, -z + 1.2, 180)
+	if room.Depth > 12 then
+		for index = 1, (room.Width * 0.4) // 4.8 do
+			put(room, "ShopCounter", x - 1 - index * 4.8 + 2.4, -z + 1.2, 180)
+		end
+		put(room, "HeatingGrill", x - 4, -z + 1.2, 180, 3.2)
 	end
-	put(room, "HeatingGrill", x - 4, -z + 1.2, 180, 3.2)
 	if room.Depth > 15 then
 		put(room, "ShopCounter", 2, 0, 0)
 		put(room, "ShopCounter", -2.8, 0, 0)
@@ -670,13 +680,13 @@ end
 
 function Module.bedroom(room: Room)
 	local x, z = room.Width / 2, room.Depth / 2
-	-- In a narrow room the bed goes to one side, to leave a way past it.
-	put(room, "Bed", if room.Width > 13 then 0 else -x + 4, z - 4.8, 0)
-	if room.Width > 13 then
-		put(room, "BedsideTable", -5.4, z - 1.6, 0)
-		put(room, "Table_Lamp_Square_On", 5.6, z - 1.6, 0)
-	end
-	if room.Depth > 13 then
+	-- In a small room the bed goes to one side, to leave a way past it.
+	local isLarge = room.Width > 14 and room.Depth > 14
+	local bedX = if isLarge then 0 else -x + 4.1
+	put(room, "Bed", bedX, z - 4.3, 0)
+	put(room, "BedsideTable", bedX + 5.4, z - 1.2, 0)
+	if isLarge then
+		put(room, "Table_Lamp_Square_On", -5.6, z - 1.6, 0)
 		put(room, "Dresser", x - 1.4, -z + 3.2, 90)
 	end
 end
@@ -684,21 +694,15 @@ end
 function Module.childRoom(room: Room)
 	local x, z = room.Width / 2, room.Depth / 2
 	put(room, "BunkBed", -x + 2.8, z - 4.8, 0)
-	put(room, "ToyChest", x - 2.4, z - 1.4, 0)
+	put(room, "Dresser", x - 2.2, z - 1.4, 0)
 	put(room, "Carpet 1", 1, z - 5, 90)
 end
 
 function Module.bathroom(room: Room)
 	local x, z = room.Width / 2, room.Depth / 2
 	put(room, "Shower", -x + 2.2, z - 2.2, 0)
-	if room.Width < 7.5 then
-		put(room, "Toilet", x - 1.6, -z + 4.4, 90)
-		return
-	end
-	put(room, "Toilet", x - 1.9, z - 2, 0)
-	if room.Width > 11 or room.Depth > 11 then
-		put(room, "BathVanity", x - 1.2, -z + 3, 90)
-	end
+	put(room, "Toilet", x - 1.5, z - 2, 0)
+	put(room, "BathVanity", x - 1.2, -z + 5, 90)
 end
 
 --[[
@@ -713,16 +717,17 @@ function Module.livingRoom(room: Room, seatSide: number)
 	put(room, "Furniture_CoffeeTable", wall - seatSide * 6.8, middle, 90)
 	put(room, "ArtCoast", wall - seatSide * 0.25, middle, seatSide * 90, 5)
 	put(room, "HousePlant", wall - seatSide * 2, middle - 5, 0)
-	local count = (room.Width - 8.6) // 4.8
 	put(room, "Fridge", wall - seatSide * 2.1, z - 1.8, 0)
 	put(room, "Stove", wall - seatSide * 6.4, z - 1.7, 0)
-	for index = 1, count do
-		put(room, "ShopCounter", wall - seatSide * (6.4 + index * 4.8 - 0.3), z - 1, 0)
+	-- The end stays clear for the door of the room beside it.
+	if room.Width > 19 then
+		put(room, "KitchenSink", wall - seatSide * 10.8, z - 1.5, 0)
 	end
-	if count > 0 then
-		put(room, "CoffeeMachine", wall - seatSide * 10.9, z - 1, 0, 3.2)
+	if room.Width > 21 then
+		put(room, "Dresser", wall - seatSide * 15.1, z - 1.2, 0)
+		put(room, "CoffeeMachine", wall - seatSide * 15.1, z - 1.2, 0, 4.3)
 	end
-	if room.Depth > 22 then
+	if room.Depth > 22 and room.Width > 17 then
 		addTable(room, wall - seatSide * 6.5, z - 7.5)
 	end
 end

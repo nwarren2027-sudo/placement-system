@@ -300,7 +300,7 @@ local function buildRoom(site: Site, spec: GroundFloor)
 		site,
 		"RoomLight",
 		Vector3.new(0, wallHeight - 0.3, 0),
-		Vector3.new(spec.Width * 0.5, 0.4, spec.Depth * 0.4),
+		Vector3.new(spec.Width * 0.5, 0.4, 2.4),
 		Color3.fromRGB(255, 244, 222),
 		Enum.Material.Neon
 	)
