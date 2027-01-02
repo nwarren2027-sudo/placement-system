@@ -14,7 +14,7 @@ export type Look = {
 }
 export type Item = InventoryRules.Item & {
 	Description: string,
-	-- The tab it is under in shops: Food, Drinks, or Supplies.
+	-- The tab it is under in shops: Food, Drinks, or Supplies. Shops don't sell Goods.
 	Category: string,
 	Look: Look,
 }
@@ -147,6 +147,63 @@ Module.Items = {
 			TextureId = "rbxassetid://10470600",
 			Scale = Vector3.one * 0.75,
 			Size = Vector3.new(0.45, 0.77, 0.45),
+		},
+	},
+	-- Made-up goods that only the market's contacts deal in.
+	GhostPaint = {
+		Name = "Ghost paint",
+		Description = "Vanishes by morning, along with your wall.",
+		MaxStack = 6,
+		EquipSlot = "Hands",
+		Category = "Goods",
+		IsContraband = true,
+		Look = {
+			MeshId = "rbxassetid://15952512",
+			TextureId = "rbxassetid://15952494",
+			Scale = Vector3.one * 0.18,
+			Size = Vector3.new(0.8, 1, 0.8),
+		},
+	},
+	StormJar = {
+		Name = "Storm jar",
+		Description = "A tiny thunderstorm, sealed tight. Don't shake it.",
+		MaxStack = 4,
+		EquipSlot = "Hands",
+		Category = "Goods",
+		IsContraband = true,
+		Look = {
+			MeshId = "rbxassetid://20592589",
+			TextureId = "rbxassetid://20601428",
+			Scale = Vector3.one * 0.6,
+			Size = Vector3.new(0.7, 1, 0.7),
+		},
+	},
+	FallenSatellite = {
+		Name = "Fallen satellite",
+		Description = "It still beeps, and somebody wants it back.",
+		MaxStack = 3,
+		EquipSlot = "Hands",
+		Category = "Goods",
+		IsContraband = true,
+		Look = {
+			MeshId = "rbxassetid://88760425",
+			TextureId = "rbxassetid://88760555",
+			Scale = Vector3.one * 0.3,
+			Size = Vector3.new(1.4, 0.5, 0.5),
+		},
+	},
+	MoonGold = {
+		Name = "Moon gold",
+		Description = "Glows at night. Nobody will say where it's from.",
+		MaxStack = 2,
+		EquipSlot = "Hands",
+		Category = "Goods",
+		IsContraband = true,
+		Look = {
+			MeshId = "rbxassetid://24000971",
+			TextureId = "rbxassetid://24000962",
+			Scale = Vector3.one * 0.6,
+			Size = Vector3.new(0.9, 0.8, 0.9),
 		},
 	},
 } :: { [string]: Item? }

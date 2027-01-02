@@ -13,7 +13,7 @@ const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const PANEL_SIZE = Vector2.new(560, 364)
 -- The home screen is held upright, and an app's page sideways.
 const HOME_WIDTH = 264
-const TILE_SIZE = 72
+const TILE_SIZE = 70
 const SUNSET = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(74, 66, 128)),
 	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(196, 110, 160)),

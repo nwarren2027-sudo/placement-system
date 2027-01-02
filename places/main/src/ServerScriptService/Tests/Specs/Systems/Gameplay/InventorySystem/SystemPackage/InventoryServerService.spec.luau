@@ -27,7 +27,7 @@ local function createPlayer(items: { [string]: number }, distance: number?): any
 	root.Name = "HumanoidRootPart"
 	root.Position = Vector3.new(distance or 0, 0, 0)
 	root.Parent = character
-	local player = { Character = character }
+	local player = { Character = character, DisplayName = "Tester" }
 	inventories[player] = { Items = items, Equipped = {}, Storage = {} }
 	return player
 end
@@ -42,6 +42,7 @@ describe("InventoryServerService", function()
 			Limits = {
 				Items = {
 					Apple = { Name = "Apple", MaxStack = 5 },
+					Paint = { Name = "Paint", MaxStack = 5, IsContraband = true },
 					Sack = { Name = "Sack", MaxStack = 1, EquipSlot = "Back", ExtraSlots = 2 },
 				},
 				BagSlots = 2,
@@ -175,5 +176,34 @@ describe("InventoryServerService", function()
 		end
 
 		expect(changed).toEqual({})
+	end)
+
+	it("swaps items between full bags", function()
+		local first, second = createPlayer({ Apple = 10 }), createPlayer({ Sack = 2 })
+
+		expect(InventoryServerService:Exchange(first, { Apple = 10 }, second, { Sack = 2 })).toBe(
+			true
+		)
+		expect(inventories[first].Items).toEqual({ Sack = 2 })
+		expect(inventories[second].Items).toEqual({ Apple = 10 })
+	end)
+
+	it("changes neither bag when a swap can't happen", function()
+		local first, second = createPlayer({ Apple = 4 }), createPlayer({ Sack = 2 })
+
+		expect((InventoryServerService:Exchange(first, { Apple = 1 }, second, {}))).toBe(false)
+		expect((InventoryServerService:Exchange(first, { Apple = 5 }, second, { Sack = 1 }))).toBe(
+			false
+		)
+		expect(inventories[first].Items).toEqual({ Apple = 4 })
+		expect(inventories[second].Items).toEqual({ Sack = 2 })
+	end)
+
+	it("keeps contraband out of storage", function()
+		local player = createPlayer({ Paint = 2 })
+		InventoryServerService:OpenStorage(player, Vector3.zero)
+
+		expect((InventoryServerService:Store(player, "Paint", 1))).toBe(false)
+		expect(inventories[player].Items).toEqual({ Paint = 2 })
 	end)
 end)

@@ -157,7 +157,7 @@ local function showStep(player: Player, shift: JobServerService.Shift)
 	scene.Carry = step.Carry
 	showCarried(player)
 	const rider = step.Rider
-	if rider and rider.IsAboard then
+	if rider and rider.IsAboard and shift.Vehicle then
 		seatRider(scene, shift.Vehicle)
 	else
 		removeRider(scene)
@@ -185,7 +185,11 @@ local function lendVehicle(player: Player, jobId: string, board: Vector3): Model
 		end
 	end
 	const frame = lot and ParkingStalls.find(lot, board)
-	const vehicle = if job and frame then VehicleServerService:Spawn(job.Vehicle, frame) else nil
+	const vehicle = if job
+			and job.Vehicle
+			and frame
+		then VehicleServerService:Spawn(job.Vehicle, frame)
+		else nil
 	if job and vehicle then
 		vehicle:SetAttribute("Interaction", "JobVehicle")
 		vehicle:SetAttribute("ObjectText", `{player.DisplayName}'s work vehicle`)

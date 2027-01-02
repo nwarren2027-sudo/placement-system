@@ -61,7 +61,8 @@ export type Shift = {
 	JobId: string,
 	Plan: Plan,
 	Index: number,
-	Vehicle: Model,
+	-- Missing when the work comes without one.
+	Vehicle: Model?,
 }
 type State = Shift & {
 	PlanStart: number,
@@ -177,7 +178,9 @@ local function endShift(player: Player)
 	shifts[player] = nil
 	shift.Ticket += 1
 	getConfig().ClearRun(player)
-	getConfig().TakeVehicle(shift.Vehicle)
+	if shift.Vehicle then
+		getConfig().TakeVehicle(shift.Vehicle)
+	end
 	JobNetwork.Changed:FireClient(player, nil)
 end
 
@@ -202,7 +205,7 @@ local function finishRun(player: Player, shift: State)
 	else
 		endShift(player)
 	end
-	if not getConfig().Pay(player, shift.JobId, amount) then
+	if amount > 0 and not getConfig().Pay(player, shift.JobId, amount) then
 		getConfig().Notify(player, "Your pay couldn't be added. Your cash may be full.")
 	end
 end
@@ -301,6 +304,13 @@ function Module:StartShift(player: Player, jobId: string): string?
 	if not vehicle then
 		return "There's no free parking space for your work vehicle. Try again soon."
 	end
+	Module:StartPlan(player, jobId, plan, vehicle)
+	return nil
+end
+
+-- Starts a run that didn't come from a board. It replaces any other shift.
+function Module:StartPlan(player: Player, jobId: string, plan: Plan, vehicle: Model?)
+	endShift(player)
 	const now = workspace:GetServerTimeNow()
 	local shift: State = {
 		JobId = jobId,
@@ -314,7 +324,6 @@ function Module:StartShift(player: Player, jobId: string): string?
 	}
 	shifts[player] = shift
 	beginStep(player, shift, 1)
-	return nil
 end
 
 -- Ends the shift without pay for the unfinished run.
@@ -338,12 +347,13 @@ local function check(player: Player, shift: State)
 	if step.Kind ~= "Drive" then
 		return
 	end
-	if not shift.Vehicle.Parent then
+	const vehicle = shift.Vehicle
+	if not vehicle or not vehicle.Parent then
 		endShift(player)
 		getConfig().Notify(player, "Your shift ended because the work vehicle is gone.")
 		return
 	end
-	const position, speed = getConfig().GetDriven(player, shift.Vehicle)
+	const position, speed = getConfig().GetDriven(player, vehicle)
 	if
 		position
 		and speed < STOPPED_SPEED

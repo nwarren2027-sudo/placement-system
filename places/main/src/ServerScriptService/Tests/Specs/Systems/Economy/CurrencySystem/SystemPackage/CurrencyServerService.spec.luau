@@ -145,4 +145,20 @@ describe("CurrencyServerService", function()
 
 		expect(getBalances(player)).toEqual({ 10, 10 })
 	end)
+
+	it("swaps cash only together with the goods", function()
+		local first, second = createPlayer(100, 0), createPlayer(10, 0)
+		local function refuse(): (boolean, string?)
+			return false, "No"
+		end
+
+		expect((CurrencyServerService:Exchange(first, 50, second, 0, refuse))).toBe(false)
+		expect((CurrencyServerService:Exchange(first, 0, second, 11, deliver))).toBe(false)
+		expect((CurrencyServerService:Exchange(first, -5, second, 0, deliver))).toBe(false)
+		expect(getBalances(first)).toEqual({ 100, 0 })
+
+		expect(CurrencyServerService:Exchange(first, 50, second, 10, deliver)).toBe(true)
+		expect(getBalances(first)).toEqual({ 60, 0 })
+		expect(getBalances(second)).toEqual({ 50, 0 })
+	end)
 end)

@@ -329,7 +329,8 @@ local function buildTracker()
 			)}`
 			else ""
 		title.Text = `{job.Icon} {job.Name}`
-		pay.Text = Panel.tint(formatMoney(view.Pay), Panel.MoneyColor) .. tip
+		const reward = if view.Pay > 0 then formatMoney(view.Pay) else job.PayText or ""
+		pay.Text = Panel.tint(reward, Panel.MoneyColor) .. tip
 		text.Text = if view.Phase == "Waiting"
 			then "Wait for a bite..."
 			elseif view.Phase == "Bite" then "A bite! Reel it in now!"

@@ -74,6 +74,13 @@ export type Profile = {
 			},
 		},
 	},
+	-- Times are os.time(). Heat is gone at HeatUntil, and Deals are of one Period only.
+	Market: {
+		HeatUntil: number,
+		NextPickupAt: number,
+		Period: number,
+		Deals: { [string]: number },
+	},
 	Settings: { [string]: string },
 }
 
@@ -90,6 +97,7 @@ Module.Template = {
 	Progression = { Level = 1, Experience = 0 },
 	Gang = { Id = "", Rank = "" },
 	Businesses = { Owned = {} },
+	Market = { HeatUntil = 0, NextPickupAt = 0, Period = 0, Deals = {} },
 	Settings = {},
 } :: Profile
 

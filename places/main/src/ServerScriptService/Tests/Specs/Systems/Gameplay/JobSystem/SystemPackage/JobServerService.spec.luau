@@ -75,7 +75,10 @@ describe("JobServerService", function()
 		finish = nil
 		earned, tipSeconds, lentCount, driven, speed = {}, nil, 0, nil, 0
 		JobServerService:Configure({
-			CreatePlan = function()
+			CreatePlan = function(_, jobId): any
+				if jobId == "Errand" then
+					return nil
+				end
 				return {
 					Steps = steps,
 					Pay = PAY,
@@ -271,5 +274,26 @@ describe("JobServerService", function()
 		expect(getIndex()).toBeNil()
 		expect(lentCount).toBe(0)
 		expect(earned).toEqual({})
+	end)
+
+	it("runs a plan without a vehicle once, and pays nothing for it", function()
+		local finishes = 0
+		JobServerService:StartPlan(player, "Errand", {
+			Steps = { use(), use() },
+			Pay = 0,
+			Tip = 0,
+			Finish = function()
+				finishes += 1
+				return true
+			end,
+		})
+
+		JobServerService:UseSpot(player)
+		JobServerService:UseSpot(player)
+		JobServerService:UseSpot(player)
+
+		expect(finishes).toBe(1)
+		expect(earned).toEqual({})
+		expect(getIndex()).toBeNil()
 	end)
 end)

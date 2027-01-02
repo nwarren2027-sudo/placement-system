@@ -37,7 +37,7 @@ const BROKEN_CARS = { "CarSmall", "CarMedium", "Sedan", "CarBlue" }
 -- What a tip allows for: average speed in studs per second, and time at each stop.
 const TIP_SPEED, TIP_STOP_SECONDS = 42, 16
 const DOORS, MAILBOXES, LITTER, CRATES, SHELVES, ORDERS, FARES, CATCHES = 4, 7, 7, 5, 5, 3, 3, 5
-const MEALS = 3
+const MEALS, STASHES = 3, 3
 const CRATE_DISTANCE = 130
 
 local Module = {}
@@ -598,6 +598,28 @@ local function createSupplyPlan(player: Player, from: Vector3): (JobServerServic
 		},
 	},
 		nil
+end
+
+-- Hidden things in the streets around a contact, who gets to know when all are found.
+function Module.createPickupPlan(from: Vector3, onFinished: () -> boolean): JobServerService.Plan?
+	local steps = {} :: { Step }
+	-- Some districts have too few dumpsters for a run that stays close.
+	const targets = table.clone(JobSites.getSpots("Dumpster"))
+	for _, bench in JobSites.getSpots("Bench") do
+		table.insert(targets, bench)
+	end
+	const range = { Near = 90, Far = 500, FirstFar = 700 }
+	const last = addRound(steps, targets, from, range, STASHES, function(index, spot)
+		return {
+			Kind = "Use",
+			Text = `Search for stash {index} of {STASHES}`,
+			Place = `Stash, {getArea(spot.Position)}`,
+			Position = spot.Position,
+			Action = "Search",
+			Seconds = 4,
+		}
+	end)
+	return if last then { Steps = steps, Pay = 0, Finish = onFinished } else nil
 end
 
 const PLANS = {

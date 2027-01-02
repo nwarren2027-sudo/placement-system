@@ -181,6 +181,47 @@ function Module:Transfer(from: Player, to: Player, amount: number): (boolean, st
 	return true, nil
 end
 
+--[[
+	Swaps cash between two players along with whatever deliver moves, all or nothing.
+	deliver must not yield.
+]]
+function Module:Exchange(
+	first: Player,
+	firstCash: number,
+	second: Player,
+	secondCash: number,
+	deliver: () -> (boolean, string?)
+): (boolean, string?)
+	local firstAccount, secondAccount =
+		getConfig().GetAccount(first), getConfig().GetAccount(second)
+	if first == second or not firstAccount or not secondAccount then
+		return false, nil
+	end
+	for _, cash in { firstCash, secondCash } do
+		if cash ~= 0 and not isAmount(cash) then
+			return false, nil
+		end
+	end
+	if firstAccount.Cash < firstCash or secondAccount.Cash < secondCash then
+		return false, "Someone doesn't have that much cash anymore."
+	end
+	local change = secondCash - firstCash
+	if firstAccount.Cash + change > MAX_BALANCE or secondAccount.Cash - change > MAX_BALANCE then
+		return false, "Someone can't carry that much cash."
+	end
+	local wasDelivered, problem = deliver()
+	if not wasDelivered then
+		return false, problem
+	end
+	if change ~= 0 then
+		commit(first, firstAccount, { Cash = change }, `Trade with {second.DisplayName}`, change)
+		commit(second, secondAccount, { Cash = -change }, `Trade with {first.DisplayName}`, -change)
+		getConfig().OnTransferred(first)
+		getConfig().OnTransferred(second)
+	end
+	return true, nil
+end
+
 -- Sends the player their account. Call it once their save has loaded.
 function Module:Refresh(player: Player)
 	local account = getConfig().GetAccount(player)

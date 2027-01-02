@@ -10,9 +10,11 @@ export type Job = {
 	PayText: string?,
 	-- Extra for a run done in good time.
 	Tip: number?,
-	-- The vehicle lent for the shift.
-	Vehicle: string,
+	-- The vehicle lent for the shift, if any.
+	Vehicle: string?,
 	Order: number,
+	-- Not listed on boards. Someone else gives this work out.
+	IsSecret: boolean?,
 }
 
 local Module = {}
@@ -109,13 +111,24 @@ Module.Jobs = {
 		Vehicle = "Van",
 		Order = 11,
 	},
+	Pickup = {
+		Name = "Quiet Pickup",
+		Icon = "🌙",
+		Description = "Find what a contact had hidden around town.",
+		Pay = 0,
+		PayText = "Paid in goods",
+		Order = 12,
+		IsSecret = true,
+	},
 } :: { [string]: Job? }
 
 -- Every job, in the order boards list them.
 function Module.getSorted(): { { Id: string, Job: Job } }
 	local list = {}
 	for id, job in Module.Jobs :: { [string]: Job } do
-		table.insert(list, { Id = id, Job = job })
+		if not job.IsSecret then
+			table.insert(list, { Id = id, Job = job })
+		end
 	end
 	table.sort(list, function(first, second)
 		return first.Job.Order < second.Job.Order

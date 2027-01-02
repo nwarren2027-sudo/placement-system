@@ -150,6 +150,10 @@ function Module:Store(player: Player, id: string, amount: number): (boolean, str
 	if not Reach.isNear(player, openStorages[player], STORAGE_DISTANCE) then
 		return false, "You're too far from your storage."
 	end
+	local item = getConfig().Limits.Items[id]
+	if item and item.IsContraband then
+		return false, "That's too risky to leave in storage."
+	end
 	return change(player, id, amount, -1, 1)
 end
 
@@ -188,6 +192,59 @@ function Module:Transfer(from: Player, to: Player, id: string, amount: number): 
 	commit(to, toInventory, toAfter)
 	settings.OnExchanged(from)
 	settings.OnExchanged(to)
+	return true, nil
+end
+
+--[[
+	Swaps items between two bags, all of them or none. What each gives leaves first, so
+	two full bags can still trade.
+]]
+function Module:Exchange(
+	first: Player,
+	firstItems: { [string]: number },
+	second: Player,
+	secondItems: { [string]: number }
+): (boolean, string?)
+	local settings = getConfig()
+	local firstBefore, secondBefore = settings.GetInventory(first), settings.GetInventory(second)
+	if first == second or not firstBefore or not secondBefore then
+		return false, nil
+	end
+	-- Taking items out comes first, so only the finished bag has to fit.
+	local function plan(
+		owner: Player,
+		before: Inventory,
+		out: { [string]: number },
+		into: { [string]: number }
+	): (Inventory?, string?)
+		local after = before
+		for _, step in { { Sign = -1, Items = out }, { Sign = 1, Items = into } } do
+			for id, amount in step.Items do
+				if not isAmount(amount) then
+					return nil, nil
+				end
+				local planned, problem =
+					InventoryRules.plan(after, settings.Limits, id, step.Sign * amount, 0)
+				if not planned then
+					return nil, `{owner.DisplayName}: {problem or "That doesn't work."}`
+				end
+				after = planned
+			end
+		end
+		return after, nil
+	end
+	local firstAfter, firstProblem = plan(first, firstBefore, firstItems, secondItems)
+	if not firstAfter then
+		return false, firstProblem
+	end
+	local secondAfter, secondProblem = plan(second, secondBefore, secondItems, firstItems)
+	if not secondAfter then
+		return false, secondProblem
+	end
+	commit(first, firstBefore, firstAfter)
+	commit(second, secondBefore, secondAfter)
+	settings.OnExchanged(first)
+	settings.OnExchanged(second)
 	return true, nil
 end
 

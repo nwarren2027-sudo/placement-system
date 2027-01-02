@@ -7,6 +7,8 @@ export type Item = {
 	EquipSlot: string?,
 	-- Bag slots gained while it is equipped.
 	ExtraSlots: number?,
+	-- Too risky for anyone to keep for the player, so it has to stay in the bag.
+	IsContraband: boolean?,
 }
 export type Limits = {
 	Items: { [string]: Item? },
