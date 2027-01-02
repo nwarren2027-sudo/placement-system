@@ -1,6 +1,11 @@
 --!strict
 
-export type Waypoint = { Name: string, Position: Vector2 }
+export type Waypoint = {
+	Name: string,
+	Position: Vector2,
+	-- Goes away without a message once the player is there.
+	IsQuiet: boolean?,
+}
 
 local Module = {}
 

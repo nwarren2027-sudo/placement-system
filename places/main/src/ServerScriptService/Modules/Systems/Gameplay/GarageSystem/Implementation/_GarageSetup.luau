@@ -13,6 +13,7 @@ const GarageServerService = require("../SystemPackage/GarageServerService")
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
+const ParkingStalls = require("../SystemPackage/ParkingStalls")
 const TuningCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/TuningSystem/Implementation/TuningCatalog"
 )
@@ -23,11 +24,6 @@ const VehicleServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/VehicleSystem/SystemPackage/VehicleServerService"
 )
 
--- Room for the longest car, from just above the ground.
-const CAR_ROOM = Vector3.new(8.5, 4, 19.5)
--- As WorldRoads.buildParkingLot draws the stalls.
-const STALL_WIDTH, STALL_DEPTH, LOT_EDGE = 11, 20, 6
-const DRIVEWAY_ROOM = 24
 -- In front of a dealership's doors, from the middle of its forecourt toward the street.
 const DELIVERY_OFFSET = -2
 -- Players walk from a dock's sign, or from the boat dealer's desk, to where a boat appears.
@@ -39,39 +35,6 @@ const SUNK_Y = -2
 const OVERHANG = 3
 
 local Module = {}
-
-local function isFree(frame: CFrame): boolean
-	local middle = frame * CFrame.new(0, CAR_ROOM.Y / 2 + 0.5, 0)
-	return #workspace:GetPartBoundsInBox(middle, CAR_ROOM) == 0
-end
-
--- The closest empty stall, with the car's front toward the middle of the lot.
-local function findStall(lot: Instance, near: Vector3): CFrame?
-	local surface = lot:FindFirstChild("Surface")
-	local driveway = lot:FindFirstChild("Driveway")
-	if not surface or not surface:IsA("BasePart") or not driveway then
-		return nil
-	end
-	local size = surface.Size
-	local driveSide =
-		math.sign(surface.CFrame:PointToObjectSpace((driveway :: BasePart).Position).X)
-	local best, bestDistance = nil :: CFrame?, math.huge
-	for along = -size.Z / 2 + LOT_EDGE + STALL_WIDTH / 2, size.Z / 2 - LOT_EDGE, STALL_WIDTH do
-		for _, side in { -1, 1 } do
-			if side == driveSide and math.abs(along) < DRIVEWAY_ROOM then
-				continue
-			end
-			local place = Vector3.new(side * (size.X - STALL_DEPTH) / 2, size.Y / 2, along)
-			local position = surface.CFrame:PointToWorldSpace(place)
-			local frame = CFrame.lookAlong(position, surface.CFrame.RightVector * -side)
-			local distance = (position - near).Magnitude
-			if distance < bestDistance and isFree(frame) then
-				best, bestDistance = frame, distance
-			end
-		end
-	end
-	return best
-end
 
 -- The closest empty berth a boat fits in, with its bow toward open water.
 local function findBerth(near: Vector3, hull: Vector3, reach: number): CFrame?
@@ -98,12 +61,12 @@ local function findCarSpot(near: Vector3): CFrame?
 		local forecourt = building and building:FindFirstChild("Forecourt")
 		if desk:GetPivot().Position == near and forecourt and forecourt:IsA("BasePart") then
 			local frame = forecourt.CFrame * CFrame.new(0, forecourt.Size.Y / 2, DELIVERY_OFFSET)
-			return if isFree(frame) then frame else nil
+			return if ParkingStalls.isFree(frame) then frame else nil
 		end
 	end
 	for _, kiosk in InteractionServerService:GetTargets("Garage") do
 		if kiosk:GetPivot().Position == near and kiosk.Parent then
-			return findStall(kiosk.Parent, near)
+			return ParkingStalls.find(kiosk.Parent, near)
 		end
 	end
 	return nil

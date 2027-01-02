@@ -55,6 +55,32 @@ Module.Vehicles = {
 		Cabin = NumberRange.new(-2, 4.5),
 		WheelSpots = { FrontZ = -4.9, RearZ = 5, Side = 2.95, Radius = 1.3 },
 	},
+	-- Only lent to taxi drivers, never sold.
+	Taxi = {
+		Model = "Taxi",
+		Name = "Taxi",
+		Handling = {
+			Mass = 340,
+			TopSpeed = 130,
+			ReverseSpeed = 30,
+			Acceleration = 40,
+			Braking = 100,
+			Grip = 0.88,
+			SteerAngle = 34,
+			Drive = "Front",
+			Sag = 0.5,
+		},
+		Seats = {
+			Vector3.new(-1.5, 1.5, -0.4),
+			Vector3.new(1.5, 1.5, -0.4),
+			Vector3.new(-1.5, 1.5, 2.9),
+			Vector3.new(1.5, 1.5, 2.9),
+		},
+		FloorHeight = 1.1,
+		WindowHeight = 3.5,
+		Cabin = NumberRange.new(-2, 4.5),
+		WheelSpots = { FrontZ = -4.9, RearZ = 5, Side = 2.95, Radius = 1.3 },
+	},
 	Pickup = {
 		Model = "PickupBronze",
 		Name = "Pickup Truck",

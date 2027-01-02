@@ -11,6 +11,8 @@ const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 
 const MAX_SHOWN = 3
 const MAX_RECENT = 20
+const MAX_WIDTH = 420
+const EDGE = 8
 const WORDS_PER_SECOND = 3.5
 const WATCH_SECONDS = 0.2
 
@@ -21,6 +23,7 @@ local Module = {}
 Module.ShowSeconds = 6
 
 local stack = nil :: Frame?
+local neighbor = nil :: GuiObject?
 local shown = {} :: { { Label: TextLabel, EndsAt: number } }
 local recent = {} :: { Notice }
 local listeners = {} :: { () -> () }
@@ -32,6 +35,20 @@ end
 
 function Module:ObserveChanged(listener: () -> ())
 	table.insert(listeners, listener)
+end
+
+-- Keeps messages below something at the top of the screen, on screens too narrow for both.
+function Module:KeepBelow(object: GuiObject)
+	neighbor = object
+end
+
+local function getTop(frame: Frame): number
+	if not neighbor or not neighbor.Visible then
+		return EDGE
+	end
+	local right = neighbor.AbsolutePosition.X + neighbor.AbsoluteSize.X
+	local left = frame.AbsolutePosition.X + (frame.AbsoluteSize.X - MAX_WIDTH) / 2
+	return if right > left then EDGE * 2 + neighbor.AbsoluteSize.Y else EDGE
 end
 
 local function removeShown(index: number)
@@ -66,7 +83,7 @@ function Module:Show(text: string)
 		TextSize = 18,
 		LayoutOrder = #recent + os.time(),
 	}, stack :: Frame)
-	Panel.create("UISizeConstraint", { MaxSize = Vector2.new(420, math.huge) }, label)
+	Panel.create("UISizeConstraint", { MaxSize = Vector2.new(MAX_WIDTH, math.huge) }, label)
 	Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, label)
 	Panel.create("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -89,8 +106,11 @@ function Module:Show(text: string)
 end
 
 -- An open screen has its tabs at the top, so messages move below it, one at a time.
-local function arrange(list: UIListLayout)
+local function arrange(frame: Frame, list: UIListLayout)
 	local isPanelOpen = Panel.isAnyOpen()
+	local top = getTop(frame)
+	frame.Position = UDim2.fromOffset(0, top)
+	frame.Size = UDim2.new(1, 0, 1, -top - EDGE)
 	list.VerticalAlignment = if isPanelOpen
 		then Enum.VerticalAlignment.Bottom
 		else Enum.VerticalAlignment.Top
@@ -108,8 +128,6 @@ function Module:Init()
 		DisplayOrder = 10,
 	})
 	local frame = Panel.create("Frame", {
-		Size = UDim2.new(1, 0, 1, -16),
-		Position = UDim2.fromOffset(0, 8),
 		BackgroundTransparency = 1,
 	}, newGui)
 	stack = frame
@@ -126,7 +144,7 @@ function Module:Init()
 					removeShown(index)
 				end
 			end
-			arrange(list)
+			arrange(frame, list)
 			task.wait(WATCH_SECONDS)
 		end
 	end)

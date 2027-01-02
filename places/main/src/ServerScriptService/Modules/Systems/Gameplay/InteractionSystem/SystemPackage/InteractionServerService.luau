@@ -8,7 +8,7 @@ const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 
 export type Definition = {
 	ActionText: string,
-	-- A target's own ObjectText attribute is shown instead when it has one.
+	-- A target's own ActionText and ObjectText attributes are shown instead when it has them.
 	ObjectText: string,
 	-- In studs, from the middle of the player to the middle of the target.
 	MaxDistance: number,
@@ -58,9 +58,8 @@ local function addPrompt(target: Instance)
 	attachment.WorldPosition = target:GetPivot().Position + Vector3.yAxis * lift
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
-	prompt.ActionText = definition.ActionText
-	local ownText = target:GetAttribute("ObjectText")
-	prompt.ObjectText = if typeof(ownText) == "string" then ownText else definition.ObjectText
+	prompt.ActionText = (target:GetAttribute("ActionText") :: string?) or definition.ActionText
+	prompt.ObjectText = (target:GetAttribute("ObjectText") :: string?) or definition.ObjectText
 	prompt.MaxActivationDistance = definition.MaxDistance
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 	prompt.RequiresLineOfSight = false

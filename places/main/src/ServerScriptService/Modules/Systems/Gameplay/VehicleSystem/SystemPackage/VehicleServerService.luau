@@ -209,9 +209,9 @@ function Module:Spawn(
 	return model
 end
 
-local function sit(player: Player, model: Model, firstSeat: number): boolean
+local function sit(character: Model?, model: Model, firstSeat: number): boolean
 	local vehicle = vehicles[model]
-	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not vehicle or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then
 		return false
 	end
@@ -229,12 +229,22 @@ end
 	room.
 ]]
 function Module:Enter(player: Player, model: Model): boolean
-	return sit(player, model, 1)
+	return sit(player.Character, model, 1)
 end
 
 -- Seats the player in a free seat other than the driver's.
 function Module:EnterAsPassenger(player: Player, model: Model): boolean
-	return sit(player, model, 2)
+	return sit(player.Character, model, 2)
+end
+
+-- Seats someone who isn't a player in a free seat other than the driver's.
+function Module:SeatPassenger(character: Model, model: Model): boolean
+	return sit(character, model, 2)
+end
+
+function Module:GetDriver(model: Model): Player?
+	local vehicle = vehicles[model]
+	return if vehicle then getOccupant(vehicle.DriverSeat :: any) else nil
 end
 
 function Module:IsOccupied(model: Model): boolean

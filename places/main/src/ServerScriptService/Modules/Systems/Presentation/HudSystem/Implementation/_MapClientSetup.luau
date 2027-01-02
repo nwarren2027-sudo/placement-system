@@ -33,6 +33,7 @@ const ICONS = {
 	Dock = "⚓",
 	Garage = "🅿",
 	Home = "🏠",
+	Jobs = "💼",
 	Repair = "🔧",
 	Service = "🏢",
 	Shop = "🛍",
@@ -46,6 +47,7 @@ const KIND_SPANS = {
 	Repair = 2600,
 	Food = 2600,
 	Home = 5200,
+	Jobs = 2600,
 	Shop = 2600,
 	Sight = 9000,
 	Bank = 5200,
@@ -56,7 +58,7 @@ const KIND_SPANS = {
 const NAME_SPAN = 1300
 -- There are many of these, all alike, so the list shows the nearest one and the map no names.
 const REPEATED_KINDS =
-	{ ATM = true, Dock = true, Garage = true, Repair = true } :: { [string]: boolean? }
+	{ ATM = true, Dock = true, Garage = true, Jobs = true, Repair = true } :: { [string]: boolean? }
 
 local Module = {}
 
@@ -167,7 +169,9 @@ local function showWaypointInWorld()
 		local distance = (waypoint.Position - position).Magnitude
 		if distance < ARRIVE_DISTANCE then
 			NavigationClientService:SetWaypoint(nil)
-			NoticeClientService:Show(`You've arrived: {waypoint.Name}`)
+			if not waypoint.IsQuiet then
+				NoticeClientService:Show(`You've arrived: {waypoint.Name}`)
+			end
 			return
 		end
 		-- The ground there may not have streamed in, so the marker stays at eye level.

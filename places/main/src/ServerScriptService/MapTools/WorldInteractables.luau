@@ -21,6 +21,7 @@ const KINDS = {
 	Dresser = "Storage",
 	DockKiosk = "Dock",
 	GarageKiosk = "Garage",
+	JobKiosk = "JobBoard",
 	ServiceKiosk = "Service",
 	StorageLocker = "Storage",
 	VaultDoor = "Vault",
@@ -29,7 +30,7 @@ const KINDS = {
 -- A row beside the spawn plaza's park, facing the spawn.
 const LOCKERS = { Start = Vector3.new(-1052, 10, -1222), Count = 4, Width = 2.2 }
 
--- Garages are beside each parking lot's driveway, facing the cars. Car service is between a gas
+-- Garages and job boards are on each side of a parking lot's driveway, facing the cars. Car service is between a gas
 -- station's pumps and its store, off to one side of the door. The sign covers the model's own screens.
 const KIOSK_SCALE = 0.75
 const KIOSK_SIDE = 15
@@ -45,7 +46,11 @@ const SERVICE_SIDE = 6
 const SERVICE_BEHIND = 1.5
 -- From the middle of a pump canopy to the ground.
 const CANOPY_HEIGHT = 18.2
-type Sign = { Color: Color3, Lines: { { Text: string, Y: number, Height: number } } }
+type Sign = {
+	Color: Color3,
+	TextColor: Color3?,
+	Lines: { { Text: string, Y: number, Height: number } },
+}
 const GARAGE_SIGN: Sign = {
 	Color = Color3.fromRGB(28, 84, 150),
 	Lines = {
@@ -72,6 +77,16 @@ const SERVICE_SIGN: Sign = {
 	},
 }
 
+-- Turquoise writing on a dark screen, as in the owner's picture of a job board.
+const JOB_SIGN: Sign = {
+	Color = Color3.fromRGB(16, 32, 42),
+	TextColor = Color3.fromRGB(70, 235, 220),
+	Lines = {
+		{ Text = "📋", Y = 0.08, Height = 0.4 },
+		{ Text = "JOBS", Y = 0.52, Height = 0.22 },
+		{ Text = "Find work", Y = 0.77, Height = 0.1 },
+	},
+}
 const HOME_SIGN: Sign = {
 	Color = Color3.fromRGB(18, 120, 112),
 	Lines = {
@@ -122,7 +137,7 @@ local function placeKiosk(name: string, text: Sign, frame: CFrame, parent: Insta
 		gui.Face = face
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 40
-		gui.LightInfluence = 0.3
+		gui.LightInfluence = if text.TextColor then 0 else 0.3
 		for _, line in text.Lines do
 			local label = Instance.new("TextLabel")
 			label.BackgroundTransparency = 1
@@ -130,7 +145,7 @@ local function placeKiosk(name: string, text: Sign, frame: CFrame, parent: Insta
 			label.Size = UDim2.fromScale(0.84, line.Height)
 			label.Font = Enum.Font.GothamBold
 			label.Text = line.Text
-			label.TextColor3 = Color3.new(1, 1, 1)
+			label.TextColor3 = text.TextColor or Color3.new(1, 1, 1)
 			label.TextScaled = true
 			label.Parent = gui
 		end
@@ -144,12 +159,16 @@ local function placeGarage(lot: Instance)
 	local surface = lot:FindFirstChild("Surface") :: BasePart
 	local driveway = lot:FindFirstChild("Driveway") :: BasePart
 	local side = math.sign(surface.CFrame:PointToObjectSpace(driveway.Position).X)
-	local place = Vector3.new(side * (surface.Size.X / 2 - 1), surface.Size.Y / 2, KIOSK_SIDE)
-	local frame = CFrame.lookAlong(
-		surface.CFrame:PointToWorldSpace(place),
-		surface.CFrame.RightVector * -side
-	)
-	placeKiosk("GarageKiosk", GARAGE_SIGN, frame, lot)
+	local function place(name: string, sign: Sign, along: number)
+		local spot = Vector3.new(side * (surface.Size.X / 2 - 1), surface.Size.Y / 2, along)
+		local frame = CFrame.lookAlong(
+			surface.CFrame:PointToWorldSpace(spot),
+			surface.CFrame.RightVector * -side
+		)
+		placeKiosk(name, sign, frame, lot)
+	end
+	place("GarageKiosk", GARAGE_SIGN, KIOSK_SIDE)
+	place("JobKiosk", JOB_SIGN, -KIOSK_SIDE)
 end
 
 local function placeService(canopy: BasePart)
