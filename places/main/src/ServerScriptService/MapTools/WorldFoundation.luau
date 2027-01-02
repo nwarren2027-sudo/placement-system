@@ -6,6 +6,7 @@ const WorldCommercial = require("./WorldCommercial")
 const WorldDowntown = require("./WorldDowntown")
 const WorldGroves = require("./WorldGroves")
 const WorldIndustrial = require("./WorldIndustrial")
+const WorldInteractables = require("./WorldInteractables")
 const WorldInteriors = require("./WorldInteriors")
 const WorldIslands = require("./WorldIslands")
 const WorldLayout = require("./WorldLayout")
@@ -513,6 +514,7 @@ function Module.buildAsync(): Folder
 	WorldLighting.buildAsync(root)
 	WorldSkyline.buildAsync(root)
 	WorldTuning.buildAsync(root, transport)
+	WorldInteractables.mark(root)
 	return root
 end
 
