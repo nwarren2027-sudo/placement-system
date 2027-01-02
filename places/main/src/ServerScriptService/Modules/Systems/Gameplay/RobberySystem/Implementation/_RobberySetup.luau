@@ -30,6 +30,25 @@ const ShopServerService = require(
 
 local Module = {}
 
+local function createPlace(
+	name: string,
+	position: Vector3,
+	reward: number,
+	rules: typeof(RobberyCatalog.Store)
+): RobberyServerService.Place
+	return {
+		Id = name,
+		Name = name,
+		Position = position,
+		Reward = reward,
+		RoundCount = rules.RoundCount,
+		FirstLength = rules.FirstLength,
+		Seconds = rules.Seconds,
+		MinCrew = rules.MinCrew,
+		MaxCrew = rules.MaxCrew,
+	}
+end
+
 local function findPlace(player: Player): RobberyServerService.Place?
 	local shop = ShopServerService:GetOpen(player)
 	if not shop then
@@ -37,14 +56,12 @@ local function findPlace(player: Player): RobberyServerService.Place?
 	end
 	local businessId = BusinessCatalog.findByName(shop.Name)
 	local business = businessId and BusinessCatalog.Businesses[businessId]
-	return {
-		Id = shop.Name,
-		Name = shop.Name,
-		Position = shop.Position,
-		Reward = business and RobberyCatalog.Rewards[business.Kind] or RobberyCatalog.Reward,
-		RoundCount = RobberyCatalog.RoundCount,
-		Seconds = RobberyCatalog.Seconds,
-	}
+	return createPlace(
+		shop.Name,
+		shop.Position,
+		business and RobberyCatalog.Rewards[business.Kind] or RobberyCatalog.Reward,
+		RobberyCatalog.Store
+	)
 end
 
 local function getProblem(player: Player, place: RobberyServerService.Place): string?
@@ -96,7 +113,7 @@ local function soundAlarm(position: Vector3)
 end
 
 local function onStage(
-	player: Player,
+	crew: { Player },
 	place: RobberyServerService.Place,
 	stage: RobberyServerService.Stage
 )
@@ -106,7 +123,7 @@ local function onStage(
 	soundAlarm(place.Position)
 	local businessId = BusinessCatalog.findByName(place.Name)
 	for _, other in Players:GetPlayers() do
-		if other == player then
+		if table.find(crew, other) then
 			continue
 		end
 		local data = DataServerService:GetData(other)
@@ -117,6 +134,33 @@ local function onStage(
 				.. (if isOwner then " Insurance covers it. Your business loses nothing." else "")
 		)
 	end
+end
+
+-- The map marks these registers as shops, and nothing is for sale there.
+local function addCrewPlaces()
+	for _, register in InteractionServerService:GetTargets("Register") do
+		for name in RobberyCatalog.CrewPlaces do
+			if register:FindFirstAncestor(name) then
+				register:SetAttribute("Interaction", "CrewRobbery")
+				register:SetAttribute("Place", name)
+			end
+		end
+	end
+	InteractionServerService:Register("CrewRobbery", {
+		ActionText = "Plan a robbery",
+		ObjectText = `Takes {RobberyCatalog.Crew.MinCrew} to {RobberyCatalog.Crew.MaxCrew} players`,
+		MaxDistance = 9,
+		Use = function(player, register)
+			local name = register:GetAttribute("Place") :: string
+			local reward = RobberyCatalog.CrewPlaces[name]
+			return if reward
+				then RobberyServerService:Join(
+					player,
+					createPlace(name, register:GetPivot().Position, reward, RobberyCatalog.Crew)
+				)
+				else nil
+		end,
+	})
 end
 
 function Module:Init()
@@ -143,6 +187,7 @@ function Module:Init()
 		end,
 	})
 	RobberyServerService:ObserveStage(onStage)
+	addCrewPlaces()
 end
 
 return Module

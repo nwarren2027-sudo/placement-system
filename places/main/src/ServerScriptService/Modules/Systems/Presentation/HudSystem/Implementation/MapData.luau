@@ -344,6 +344,7 @@ Module.Places = {
 	{ Name = "Oceana Tower", Kind = "Home", X = 2151, Z = -1964 },
 	{ Name = "Opal Bay", Kind = "Home", X = -1073, Z = 1493 },
 	{ Name = "Palmway Gas", Kind = "Shop", X = -1722, Z = 551 },
+	{ Name = "Pearl & Stone", Kind = "Shop", X = -1859, Z = -484 },
 	{ Name = "Pelican House", Kind = "Home", X = -2912, Z = -226 },
 	{ Name = "Police Station", Kind = "Service", X = -1490, Z = -1580 },
 	{ Name = "Prison", Kind = "Service", X = 2900, Z = -3560 },

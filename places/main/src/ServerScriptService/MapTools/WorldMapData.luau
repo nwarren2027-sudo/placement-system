@@ -36,6 +36,7 @@ const BUILDINGS = {
 	["Solmare National Bank"] = { "National Bank", "Bank" },
 	["Solmare Bay Medical Center"] = { "Hospital", "Service" },
 	["Bayline Motors"] = { "Bayline Motors", "Shop" },
+	["Pearl & Stone"] = { "Pearl & Stone", "Shop" },
 } :: { [string]: { string }? }
 -- ATMs or garages closer together than this share one marker.
 const REPEAT_SPACING = 60

@@ -5,7 +5,7 @@ const RobberyTypes = require("./RobberyTypes")
 
 local Module = {}
 
--- Asks to rob the place the player is at.
+-- Asks to rob the place the player is at, or to start with the crew they lead.
 function Module:Begin()
 	RobberyNetwork.Request:FireServer("Start")
 end
@@ -15,11 +15,11 @@ function Module:Stop()
 	RobberyNetwork.Request:FireServer("Stop")
 end
 
-function Module:Answer(pattern: { number })
-	RobberyNetwork.Request:FireServer("Answer", pattern)
+function Module:Press(shape: number)
+	RobberyNetwork.Request:FireServer("Press", shape)
 end
 
--- Runs the listener with each new pattern, and with nil once the robbery is over.
+-- Runs the listener with each change, and with nil once the robbery is over.
 function Module:ObserveChanged(listener: (view: RobberyTypes.View?) -> ())
 	RobberyNetwork.Changed.OnClientEvent:Connect(listener)
 end

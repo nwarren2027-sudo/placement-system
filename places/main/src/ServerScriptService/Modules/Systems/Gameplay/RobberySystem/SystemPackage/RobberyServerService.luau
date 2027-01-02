@@ -3,7 +3,8 @@
 --[[
 	Robberies. The player repeats patterns to open a till, and each one adds to the
 	take. They can run with what they have at any time, and are paid once they get away.
-	The patterns are checked here, and so are the time and where the player is.
+	Some places need a crew, who take turns with the shapes and each get the full take.
+	Every press is checked here, and so are the time and where each player is.
 ]]
 
 const Players = game:GetService("Players")
@@ -17,13 +18,18 @@ export type Place = {
 	Id: string,
 	Name: string,
 	Position: Vector3,
+	-- For each player.
 	Reward: number,
 	RoundCount: number,
+	-- Shapes in the first pattern. Each one after it has one more.
+	FirstLength: number,
 	Seconds: number,
+	MinCrew: number,
+	MaxCrew: number,
 }
 export type Stage = "Started" | "Escaped" | "Failed"
 export type Config = {
-	-- The place the player is at and could rob.
+	-- The place the player is at and could rob alone.
 	FindPlace: (player: Player) -> Place?,
 	-- Why this player can't rob it, or nil when they can.
 	GetProblem: (player: Player, place: Place) -> string?,
@@ -41,9 +47,13 @@ export type Config = {
 }
 type Run = {
 	Place: Place,
+	-- The first one leads.
+	Crew: { Player },
+	-- 0 while the crew gathers.
 	Round: number,
 	Take: number,
 	Pattern: { number },
+	Typed: number,
 	-- In os.clock().
 	HiddenAt: number,
 	EndsAt: number,
@@ -51,8 +61,6 @@ type Run = {
 
 const PLAYER_COOLDOWN, PLACE_COOLDOWN = 10 * 60, 15 * 60
 const CHECK_SECONDS = 0.5
--- The first pattern has one more shape than this, and each after it has one more.
-const SHORTEST = 2
 const WRONG_SECONDS = 5
 const SHOW_SECONDS, SHOW_SECONDS_PER_SHAPE = 1, 0.5
 
@@ -62,8 +70,8 @@ local config = nil :: Config?
 local runs = {} :: { [Player]: Run? }
 local escaping = {} :: { [Player]: boolean? }
 local placeReadyAt = {} :: { [string]: number? }
-local listeners = {} :: { (player: Player, place: Place, stage: Stage) -> () }
-local limiter = RateLimiter.new(6)
+local listeners = {} :: { (players: { Player }, place: Place, stage: Stage) -> () }
+local limiter = RateLimiter.new(12)
 local random = Random.new()
 
 local function getConfig(): Config
@@ -77,69 +85,131 @@ function Module:Configure(newConfig: Config)
 	config = newConfig
 end
 
--- For alarms and the law: runs the listener at each stage of each robbery.
-function Module:ObserveStage(listener: (player: Player, place: Place, stage: Stage) -> ())
+--[[
+	For alarms and the law: runs the listener when a robbery starts, with its whole crew,
+	and when players get away or fail.
+]]
+function Module:ObserveStage(listener: (players: { Player }, place: Place, stage: Stage) -> ())
 	table.insert(listeners, listener)
 end
 
-local function report(player: Player, place: Place, stage: Stage)
+local function report(players: { Player }, place: Place, stage: Stage)
 	for _, listener in listeners do
-		listener(player, place, stage)
+		listener(players, place, stage)
 	end
 end
 
 -- From the start until the player has gotten away or failed.
 function Module:IsRobbing(player: Player): boolean
-	return runs[player] ~= nil or escaping[player] == true
+	local run = runs[player]
+	return (run ~= nil and run.Round > 0) or escaping[player] == true
 end
 
-local function showPattern(player: Player, run: Run)
-	local length = SHORTEST + run.Round
-	run.Pattern = {}
+-- skipped already has this on their screen.
+local function send(run: Run, skipped: Player?)
+	local place = run.Place
+	local clockOffset = workspace:GetServerTimeNow() - os.clock()
+	local crew = {}
+	for index, member in run.Crew do
+		crew[index] = { Name = member.DisplayName, UserId = member.UserId }
+	end
+	local view: RobberyTypes.View = {
+		Name = place.Name,
+		Position = place.Position,
+		Reward = place.Reward,
+		Crew = crew,
+		MinCrew = place.MinCrew,
+		MaxCrew = place.MaxCrew,
+		Take = run.Take,
+		Round = run.Round,
+		RoundCount = place.RoundCount,
+		Pattern = run.Pattern,
+		Typed = run.Typed,
+		HiddenAt = run.HiddenAt + clockOffset,
+		EndsAt = run.EndsAt + clockOffset,
+	}
+	for _, member in run.Crew do
+		if member ~= skipped then
+			RobberyNetwork.Changed:FireClient(member, view)
+		end
+	end
+end
+
+local function notify(players: { Player }, message: string)
+	for _, player in players do
+		getConfig().Notify(player, message)
+	end
+end
+
+local function showPattern(run: Run)
+	local length = run.Place.FirstLength + run.Round - 1
+	run.Pattern, run.Typed = {}, 0
 	for index = 1, length do
 		run.Pattern[index] = random:NextInteger(1, RobberyTypes.ShapeCount)
 	end
 	run.HiddenAt = os.clock() + SHOW_SECONDS + SHOW_SECONDS_PER_SHAPE * length
-	local clockOffset = workspace:GetServerTimeNow() - os.clock()
-	local view: RobberyTypes.View = {
-		Name = run.Place.Name,
-		Position = run.Place.Position,
-		Reward = run.Place.Reward,
-		Take = run.Take,
-		Round = run.Round,
-		RoundCount = run.Place.RoundCount,
-		Pattern = run.Pattern,
-		HiddenAt = run.HiddenAt + clockOffset,
-		EndsAt = run.EndsAt + clockOffset,
-	}
-	RobberyNetwork.Changed:FireClient(player, view)
+	send(run)
 end
 
-local function close(player: Player)
+-- Takes everyone out of the run, and returns who they were.
+local function close(run: Run): { Player }
+	local crew = run.Crew
+	run.Crew = {}
+	for _, member in crew do
+		runs[member] = nil
+		RobberyNetwork.Changed:FireClient(member, nil)
+	end
+	return crew
+end
+
+local function fail(run: Run, message: string)
+	local crew = close(run)
+	notify(crew, message)
+	report(crew, run.Place, "Failed")
+end
+
+-- Everyone runs with the take.
+local function escape(run: Run)
+	local place = run.Place
+	local crew = close(run)
+	for _, member in crew do
+		escaping[member] = true
+		local hasStarted = getConfig().StartGetaway(member, place, run.Take, function(isDone)
+			escaping[member] = nil
+			report({ member }, place, if isDone then "Escaped" else "Failed")
+		end)
+		if not hasStarted then
+			escaping[member] = nil
+			notify({ member }, "🎭 There was no way out with the loot.")
+			report({ member }, place, "Failed")
+		end
+	end
+end
+
+-- One player is out, with nothing. The others go on while there are enough of them.
+local function drop(player: Player, run: Run, message: string)
+	local index = table.find(run.Crew, player)
+	if index then
+		table.remove(run.Crew, index)
+	end
 	runs[player] = nil
 	RobberyNetwork.Changed:FireClient(player, nil)
-end
-
-local function fail(player: Player, run: Run, message: string)
-	close(player)
-	getConfig().Notify(player, message)
-	report(player, run.Place, "Failed")
-end
-
-local function leave(player: Player, run: Run)
-	if run.Take == 0 then
-		fail(player, run, "🎭 You left with nothing.")
+	if run.Round == 0 then
+		send(run)
 		return
 	end
-	close(player)
-	escaping[player] = true
-	local hasStarted = getConfig().StartGetaway(player, run.Place, run.Take, function(isDone)
-		escaping[player] = nil
-		report(player, run.Place, if isDone then "Escaped" else "Failed")
-	end)
-	if not hasStarted then
-		escaping[player] = nil
-		fail(player, run, "🎭 There was no way out with the loot.")
+	notify({ player }, message)
+	report({ player }, run.Place, "Failed")
+	if #run.Crew == 0 then
+		return
+	elseif #run.Crew >= run.Place.MinCrew then
+		notify(run.Crew, `🎭 {player.DisplayName} is out. Here is a new pattern.`)
+		showPattern(run)
+	elseif run.Take > 0 then
+		notify(run.Crew, `🎭 {player.DisplayName} is out. Run with what you have!`)
+		escape(run)
+	else
+		fail(run, `🎭 {player.DisplayName} is out, and there are too few of you left.`)
 	end
 end
 
@@ -148,82 +218,172 @@ local function getMinutes(untilTime: number): string
 	return if minutes == 1 then "1 minute" else `{minutes} minutes`
 end
 
--- Starts a robbery where the player is. Returns why not when it can't.
-function Module:Begin(player: Player): string?
-	local settings = getConfig()
-	local place, state = settings.FindPlace(player), settings.GetState(player)
-	if not place or not state or Module:IsRobbing(player) then
-		return nil
-	end
+local function getProblem(player: Player, place: Place): string?
+	local state = getConfig().GetState(player)
 	local placeReady = placeReadyAt[place.Id] or 0
-	if os.time() < state.NextRobberyAt then
+	if not state then
+		return "🎭 Your save is still loading."
+	elseif os.time() < state.NextRobberyAt then
 		return `🎭 Lie low for {getMinutes(state.NextRobberyAt)} before your next robbery.`
 	elseif os.time() < placeReady then
-		return `🎭 {place.Name} was just robbed. Its till is empty for {getMinutes(placeReady)}.`
+		return `🎭 {place.Name} was just robbed. It has nothing left for {getMinutes(placeReady)}.`
 	end
-	local problem = settings.GetProblem(player, place)
-	if problem then
-		return problem
+	return getConfig().GetProblem(player, place)
+end
+
+local function launch(run: Run): string?
+	local place = run.Place
+	if #run.Crew < place.MinCrew then
+		return `🎭 This takes at least {place.MinCrew} of you.`
+	end
+	for _, member in run.Crew do
+		local problem = getProblem(member, place)
+		if problem and #run.Crew > 1 then
+			notify({ member }, problem)
+			return `🎭 {member.DisplayName} isn't ready yet.`
+		elseif problem then
+			return problem
+		end
 	end
 	-- Trying counts, so failing on purpose or leaving the game doesn't give another go.
-	state.NextRobberyAt = os.time() + PLAYER_COOLDOWN
 	placeReadyAt[place.Id] = os.time() + PLACE_COOLDOWN
-	settings.OnChanged(player)
-	local run: Run = {
-		Place = place,
-		Round = 1,
-		Take = 0,
-		Pattern = {},
-		HiddenAt = 0,
-		EndsAt = os.clock() + place.Seconds,
-	}
-	runs[player] = run
-	showPattern(player, run)
-	report(player, place, "Started")
+	for _, member in run.Crew do
+		local state = getConfig().GetState(member)
+		if state then
+			state.NextRobberyAt = os.time() + PLAYER_COOLDOWN
+		end
+		runs[member] = run
+		getConfig().OnChanged(member)
+	end
+	run.Round = 1
+	run.EndsAt = os.clock() + place.Seconds
+	showPattern(run)
+	report(table.clone(run.Crew), place, "Started")
 	return nil
 end
 
--- Runs with what has been taken so far.
-function Module:Stop(player: Player)
+local function createRun(player: Player, place: Place): Run
+	return {
+		Place = place,
+		Crew = { player },
+		Round = 0,
+		Take = 0,
+		Pattern = {},
+		Typed = 0,
+		HiddenAt = 0,
+		EndsAt = 0,
+	}
+end
+
+--[[
+	Joins the crew that is gathering at the place, or starts one. Returns why not when the
+	player can't.
+]]
+function Module:Join(player: Player, place: Place): string?
+	local current = runs[player]
+	if current then
+		send(current)
+		return nil
+	elseif escaping[player] then
+		return "🎭 Hide the loot you have first."
+	end
+	local problem = getProblem(player, place)
+	if problem then
+		return problem
+	end
+	for _, run in runs :: { [Player]: Run } do
+		if run.Place.Id == place.Id and run.Round == 0 then
+			if #run.Crew >= place.MaxCrew then
+				return "🎭 That crew is full."
+			end
+			table.insert(run.Crew, player)
+			runs[player] = run
+			send(run)
+			return nil
+		end
+	end
+	local run = createRun(player, place)
+	runs[player] = run
+	send(run)
+	return nil
+end
+
+--[[
+	Starts the robbery of the crew the player leads, or one alone where the player is.
+	Returns why not when it can't.
+]]
+function Module:Begin(player: Player): string?
 	local run = runs[player]
 	if run then
-		leave(player, run)
+		return if run.Round == 0 and run.Crew[1] == player then launch(run) else nil
+	end
+	local place = getConfig().FindPlace(player)
+	if not place or escaping[player] then
+		return nil
+	end
+	return launch(createRun(player, place))
+end
+
+-- The leader takes the crew out with the take so far. Anyone else only leaves the crew.
+function Module:Stop(player: Player)
+	local run = runs[player]
+	if not run then
+		return
+	elseif run.Crew[1] == player and run.Take > 0 then
+		escape(run)
+	else
+		drop(player, run, "🎭 You left with nothing.")
 	end
 end
 
-function Module:Answer(player: Player, answer: unknown)
+-- Repeats the next shape of the pattern, when it is this player's turn.
+function Module:Press(player: Player, shape: unknown)
 	local run = runs[player]
 	-- Nobody can have repeated it while it was still being shown.
-	if not run or typeof(answer) ~= "table" or os.clock() < run.HiddenAt then
+	if not run or run.Round == 0 or os.clock() < run.HiddenAt then
 		return
 	end
-	for index, shape in run.Pattern do
-		if (answer :: { unknown })[index] ~= shape then
-			run.EndsAt -= WRONG_SECONDS
-			getConfig().Notify(player, `🎭 Wrong pattern. That cost {WRONG_SECONDS} seconds.`)
-			showPattern(player, run)
-			return
-		end
+	local index = run.Typed + 1
+	if run.Crew[RobberyTypes.getTurn(index, run.Round, #run.Crew)] ~= player then
+		return
+	end
+	if run.Pattern[index] ~= shape then
+		run.EndsAt -= WRONG_SECONDS
+		notify(run.Crew, `🎭 Wrong shape. That cost {WRONG_SECONDS} seconds.`)
+		showPattern(run)
+		return
+	end
+	run.Typed = index
+	if index < #run.Pattern then
+		send(run, player)
+		return
 	end
 	local place = run.Place
 	run.Take = math.floor(place.Reward * run.Round / place.RoundCount)
 	if run.Round == place.RoundCount then
-		leave(player, run)
+		escape(run)
 		return
 	end
 	run.Round += 1
-	showPattern(player, run)
+	showPattern(run)
 end
 
-local function check(player: Player, run: Run)
-	if not Reach.isNear(player, run.Place.Position, RobberyTypes.Distance) then
-		fail(player, run, "🎭 You left the till, and the loot with it.")
-	elseif os.clock() > run.EndsAt then
-		fail(player, run, "🎭 Out of time. The till locked itself with the loot inside.")
+local function check(run: Run)
+	for _, member in table.clone(run.Crew) do
+		-- Dropping one can end it for the others.
+		if
+			runs[member] == run
+			and not Reach.isNear(member, run.Place.Position, RobberyTypes.Distance)
+		then
+			drop(member, run, "🎭 You left the loot behind.")
+		end
+	end
+	if run.Round > 0 and #run.Crew > 0 and os.clock() > run.EndsAt then
+		fail(run, "🎭 Out of time. Everything locked itself again.")
 	end
 end
 
-function Module:HandleRequest(player: Player, action: unknown, answer: unknown)
+function Module:HandleRequest(player: Player, action: unknown, shape: unknown)
 	if not limiter:Allow(player) then
 		return
 	end
@@ -234,27 +394,30 @@ function Module:HandleRequest(player: Player, action: unknown, answer: unknown)
 		end
 	elseif action == "Stop" then
 		Module:Stop(player)
-	elseif action == "Answer" then
-		Module:Answer(player, answer)
+	elseif action == "Press" then
+		Module:Press(player, shape)
 	end
 end
 
 function Module:Start()
-	RobberyNetwork.Request.OnServerEvent:Connect(function(player, action, answer)
-		Module:HandleRequest(player, action, answer)
+	RobberyNetwork.Request.OnServerEvent:Connect(function(player, action, shape)
+		Module:HandleRequest(player, action, shape)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		local run = runs[player]
 		if run then
-			runs[player] = nil
-			report(player, run.Place, "Failed")
+			drop(player, run, "🎭 You left the loot behind.")
 		end
 	end)
 	task.spawn(function()
 		while true do
 			task.wait(CHECK_SECONDS)
-			for player, run in table.clone(runs) do
-				check(player, run :: Run)
+			local checked = {} :: { [Run]: boolean? }
+			for _, run in table.clone(runs) :: { [Player]: Run } do
+				if not checked[run] then
+					checked[run] = true
+					check(run)
+				end
 			end
 		end
 	end)

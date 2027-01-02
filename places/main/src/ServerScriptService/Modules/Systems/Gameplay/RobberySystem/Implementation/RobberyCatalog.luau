@@ -13,8 +13,12 @@ Module.Rewards = {
 Module.Reward = 2000
 -- On an island, where most hiding places are across the water.
 Module.Unreachable = { Tavern = true } :: { [string]: boolean? }
-Module.RoundCount = 4
-Module.Seconds = 50
+Module.Store = { RoundCount = 4, FirstLength = 3, Seconds = 50, MinCrew = 1, MaxCrew = 1 }
+-- Places that take a crew, by the name of the building. Each player gets the reward.
+Module.CrewPlaces = { ["Aurelia Jewelers"] = 5000, ["Pearl & Stone"] = 5000 } :: {
+	[string]: number?,
+}
+Module.Crew = { RoundCount = 5, FirstLength = 4, Seconds = 80, MinCrew = 2, MaxCrew = 4 }
 -- From the free Pro Sound Effects library on Roblox.
 Module.AlarmSound = "rbxassetid://9113087540"
 Module.AlarmSeconds = 25

@@ -1,5 +1,7 @@
 --!strict
 
+const Players = game:GetService("Players")
+
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const RobberyClientService = require("../SystemPackage/RobberyClientService")
 const RobberyTypes = require("../SystemPackage/RobberyTypes")
@@ -14,6 +16,8 @@ const SHAPES = {
 	{ Text = "◆", Color = Color3.fromHex("FFD84D") },
 	{ Text = "●", Color = Color3.fromHex("B98AFF") },
 }
+
+const FACE = 88
 
 local Module = {}
 
@@ -39,7 +43,7 @@ local function buildAsync()
 	local row = Panel.createCard({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 88),
-		Size = UDim2.fromOffset(6 * SLOT + 12, SLOT + 6),
+		Size = UDim2.fromOffset(8 * SLOT + 12, SLOT + 6),
 	}, root)
 	Panel.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -47,6 +51,19 @@ local function buildAsync()
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, row)
+	-- Shown instead of the pattern while a crew gathers.
+	local team = Panel.create("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 104),
+		Size = UDim2.new(1, 0, 0, FACE + 30),
+		Visible = false,
+	}, root)
+	Panel.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, team)
 	local function addStatus(alignment: Enum.TextXAlignment): TextLabel
 		return Panel.createLabel({
 			RichText = true,
@@ -57,9 +74,8 @@ local function buildAsync()
 		}, root)
 	end
 	local timeLabel, progressLabel = addStatus(left), addStatus(right)
-	local leaveButton = Panel.createButton("", UDim2.new(1, -2 * MARGIN, 0, 52), root)
-	leaveButton.Position = UDim2.fromOffset(MARGIN, 300)
-	leaveButton.BackgroundColor3 = Panel.DangerColor
+	local mainButton = Panel.createButton("", UDim2.new(1, -2 * MARGIN, 0, 52), root)
+	mainButton.Position = UDim2.fromOffset(MARGIN, 300)
 
 	local view = nil :: RobberyTypes.View?
 	local typed = {} :: { number }
@@ -69,19 +85,38 @@ local function buildAsync()
 		return view ~= nil and workspace:GetServerTimeNow() >= view.HiddenAt
 	end
 
-	local function renderRow()
-		for _, child in row:GetChildren() do
-			if child:IsA("TextLabel") then
+	local function isLeader(): boolean
+		return view ~= nil and view.Crew[1].UserId == Players.LocalPlayer.UserId
+	end
+
+	-- Who presses this shape of the pattern.
+	local function getTurn(index: number): { Name: string, UserId: number }?
+		return view and view.Crew[RobberyTypes.getTurn(index, view.Round, #view.Crew)]
+	end
+
+	local function isMine(index: number): boolean
+		local member = getTurn(index)
+		return member ~= nil and member.UserId == Players.LocalPlayer.UserId
+	end
+
+	local function clear(parent: Instance)
+		for _, child in parent:GetChildren() do
+			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
+	end
+
+	local function renderPattern()
+		clear(row)
 		if not view then
 			return
 		end
 		local isTurn = isHidden()
+		local isCrew = #view.Crew > 1
 		for index, shape in view.Pattern do
 			local shown = SHAPES[if isTurn then typed[index] else shape]
-			Panel.createLabel({
+			local label = Panel.createLabel({
 				Text = if shown then shown.Text else "?",
 				Size = UDim2.fromOffset(SLOT, SLOT),
 				LayoutOrder = index,
@@ -89,15 +124,106 @@ local function buildAsync()
 				TextWrapped = false,
 				TextColor3 = if shown then shown.Color else Panel.MutedColor,
 			}, row)
+			if isCrew and isMine(index) then
+				label.BackgroundTransparency = 0
+				label.BackgroundColor3 = Panel.SelectedColor
+				Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, label)
+				Panel.create("UIStroke", {
+					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+					BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+					Color = Panel.AccentColor,
+					Thickness = 2,
+				}, label)
+			elseif isCrew then
+				label.TextTransparency = 0.5
+			end
 		end
-		hint.Text = if isTurn then "Your turn. Repeat the pattern." else "Remember the pattern"
-		hint.TextColor3 = if isTurn then Panel.AccentColor else Panel.TextColor
+		local nextMember = getTurn(#typed + 1)
+		local canPress = isTurn and isMine(#typed + 1)
+		hint.Text = if not isTurn and isCrew
+			then "Remember the shapes in your boxes"
+			elseif not isTurn then "Remember the pattern"
+			elseif canPress and isCrew then "Your turn!"
+			elseif canPress then "Your turn. Repeat the pattern."
+			else `{nextMember and nextMember.Name}'s turn`
+		hint.TextColor3 = if canPress then Panel.AccentColor else Panel.TextColor
 		for index, button in buttons do
-			button.BackgroundColor3 = if isTurn then Panel.TileColor else Panel.OffColor
-			button.Text = if isTurn
+			button.BackgroundColor3 = if canPress then Panel.TileColor else Panel.OffColor
+			button.Text = if canPress
 				then Panel.tint(SHAPES[index].Text, SHAPES[index].Color)
 				else SHAPES[index].Text
 		end
+	end
+
+	local function renderTeam()
+		clear(team)
+		if not view then
+			return
+		end
+		hint.Text = `👥 Team {#view.Crew}/{view.MaxCrew}. Up to {formatMoney(view.Reward)} each!`
+		hint.TextColor3 = Panel.TextColor
+		for index = 1, view.MaxCrew do
+			local member = view.Crew[index]
+			local holder = Panel.create("Frame", {
+				BackgroundTransparency = 1,
+				LayoutOrder = index,
+				Size = UDim2.fromOffset(FACE, FACE + 30),
+			}, team)
+			local card = Panel.createCard({ Size = UDim2.fromOffset(FACE, FACE) }, holder)
+			if member then
+				Panel.create("ImageLabel", {
+					BackgroundTransparency = 1,
+					Size = UDim2.fromScale(1, 1),
+					Image = `rbxthumb://type=AvatarHeadShot&id={member.UserId}&w=150&h=150`,
+				}, card)
+			end
+			Panel.createLabel({
+				Text = if not member
+					then "Free"
+					elseif index == 1 then `👑 {member.Name}`
+					else member.Name,
+				Position = UDim2.fromOffset(-4, FACE + 4),
+				Size = UDim2.fromOffset(FACE + 8, 22),
+				TextWrapped = false,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextColor3 = if member then Panel.TextColor else Panel.MutedColor,
+			}, holder)
+		end
+	end
+
+	local function render()
+		if not view then
+			return
+		end
+		local isGathering = view.Round == 0
+		team.Visible = isGathering
+		for _, item in { row, timeLabel, progressLabel, table.unpack(buttons) } :: { GuiObject } do
+			item.Visible = not isGathering
+		end
+		title.Text = `🎭 {view.Name}`
+		if isGathering then
+			renderTeam()
+			local isReady = #view.Crew >= view.MinCrew
+			mainButton.BackgroundColor3 = if isLeader() and isReady
+				then Panel.AccentColor
+				else Panel.OffColor
+			mainButton.Text = if not isReady
+				then `Waiting for {view.MinCrew - #view.Crew} more`
+				elseif isLeader() then "Start"
+				else `Waiting for {view.Crew[1].Name} to start`
+			return
+		end
+		progressLabel.Text = `Pattern {Panel.tint(
+			`{view.Round}/{view.RoundCount}`,
+			Panel.AccentColor
+		)}   {Panel.tint(formatMoney(view.Take), Panel.MoneyColor)} of {formatMoney(view.Reward)}`
+		mainButton.BackgroundColor3 = Panel.DangerColor
+		mainButton.Text = if not isLeader()
+			then "Leave the crew"
+			elseif view.Take == 0 then "Walk away"
+			elseif #view.Crew > 1 then `Everyone runs with {formatMoney(view.Take)}`
+			else `Run with {formatMoney(view.Take)}`
+		renderPattern()
 	end
 
 	for index, shape in SHAPES do
@@ -110,14 +236,13 @@ local function buildAsync()
 		button.TextSize = 54
 		button.RichText = true
 		button.Activated:Connect(function()
-			if not view or not isHidden() or #typed >= #view.Pattern then
+			if not view or not isHidden() or #typed >= #view.Pattern or not isMine(#typed + 1) then
 				return
 			end
+			-- Shown at once. The server sends this only to the others.
 			table.insert(typed, index)
-			renderRow()
-			if #typed == #view.Pattern then
-				RobberyClientService:Answer(typed)
-			end
+			renderPattern()
+			RobberyClientService:Press(index)
 		end)
 		buttons[index] = button
 	end
@@ -128,31 +253,27 @@ local function buildAsync()
 			RobberyClientService:Stop()
 		end
 	end
-	leaveButton.Activated:Connect(function()
+	mainButton.Activated:Connect(function()
+		if view and view.Round == 0 then
+			if isLeader() and #view.Crew >= view.MinCrew then
+				RobberyClientService:Begin()
+			end
+			return
+		end
 		panel:Close()
 	end)
 
 	RobberyClientService:ObserveChanged(function(newView)
 		view = newView
-		typed = {}
 		if not newView then
 			panel:Close()
 			return
 		end
-		title.Text = `🎭 {newView.Name}`
-		progressLabel.Text = `Pattern {Panel.tint(
-			`{newView.Round}/{newView.RoundCount}`,
-			Panel.AccentColor
-		)}   {Panel.tint(formatMoney(newView.Take), Panel.MoneyColor)} of {formatMoney(
-			newView.Reward
-		)}`
-		leaveButton.Text = if newView.Take > 0
-			then `Run with {formatMoney(newView.Take)}`
-			else "Walk away"
-		renderRow()
+		typed = table.move(newView.Pattern, 1, newView.Typed, 1, {})
+		render()
 		if not panel:IsOpen() then
 			panel:Open(
-				buttons[1],
+				if newView.Round == 0 then mainButton else buttons[1],
 				{ Position = newView.Position, Distance = RobberyTypes.Distance }
 			)
 		end
@@ -160,14 +281,14 @@ local function buildAsync()
 	local wasHidden = false
 	while true do
 		task.wait(0.1)
-		if view then
+		if view and view.Round > 0 then
 			local leftOver = math.max(view.EndsAt - workspace:GetServerTimeNow(), 0)
 			timeLabel.Text = `⏱ {Panel.tint(
 				string.format("0:%02d", math.ceil(leftOver)),
 				if leftOver < 10 then Panel.DangerColor else Panel.TextColor
 			)}`
 			if isHidden() ~= wasHidden then
-				renderRow()
+				renderPattern()
 			end
 			wasHidden = isHidden()
 		end
