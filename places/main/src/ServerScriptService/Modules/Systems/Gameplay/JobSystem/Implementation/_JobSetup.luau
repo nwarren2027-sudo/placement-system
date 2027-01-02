@@ -201,10 +201,12 @@ local function pay(player: Player, jobId: string, amount: number): boolean
 		return false
 	end
 	DataServerService:SaveSoon(player)
-	const extra = if amount > job.Pay then " with a tip for being quick" else ""
+	const extra = if job.Tip and amount > job.Pay then " with a tip for being quick" else ""
 	InteractionServerService:Notify(
 		player,
-		`{job.Icon} You earned {formatMoney(amount)}{extra}. Keep going, or press Quit to stop.`
+		`{job.Icon} You earned {formatMoney(amount)}{extra}.{if JobServerService:GetShift(player)
+			then " Keep going, or press Quit to stop."
+			else ""}`
 	)
 	return true
 end
@@ -220,9 +222,7 @@ end
 
 function Module:Init()
 	JobServerService:Configure({
-		CreatePlan = function(_, jobId, from)
-			return JobPlanner.createPlan(jobId, from)
-		end,
+		CreatePlan = JobPlanner.createPlan,
 		LendVehicle = lendVehicle,
 		TakeVehicle = function(vehicle)
 			VehicleServerService:Remove(vehicle)

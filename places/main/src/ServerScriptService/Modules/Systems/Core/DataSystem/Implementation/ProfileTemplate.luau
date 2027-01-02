@@ -68,6 +68,9 @@ export type Profile = {
 				-- By user id.
 				Staff: { [string]: { Name: string, Role: string } }?,
 				Upgrades: { [string]: number }?,
+				Deliveries: { { Units: number, ArrivesAt: number, Hauler: number? } }?,
+				-- From BusinessRules. Missing means the usual prices.
+				PriceLevel: number?,
 			},
 		},
 	},

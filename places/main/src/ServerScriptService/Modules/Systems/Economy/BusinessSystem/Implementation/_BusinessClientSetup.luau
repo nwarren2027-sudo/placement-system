@@ -278,18 +278,86 @@ local function buildAsync()
 		end
 	end
 
+	local function addPrices(list: Instance, business: Business, id: string, shown: Shown)
+		local level = shown.Company.PriceLevel or 0
+		local options = {} :: { Panel.Option }
+		for _, choice in { { "Lower", -1 }, { "Raise", 1 } } :: { { any } } do
+			local newLevel = level + choice[2]
+			if shown.Role ~= "Stocker" and BusinessRules.isPriceLevel(newLevel) then
+				table.insert(options, {
+					Text = choice[1],
+					IsQuiet = true,
+					OnPressed = function()
+						BusinessClientService:Request("Price", id, shown.OwnerId, newLevel)
+					end,
+				})
+			end
+		end
+		Panel.createRow(
+			list,
+			0,
+			`Price {formatMoney(BusinessRules.getPrice(shown.Company, business.UnitPrice))}`,
+			if level == 0
+				then "Usual prices"
+				else `{math.abs(level) * 10}% {if level > 0
+					then "higher, fewer buy"
+					else "lower, more buy"}`,
+			options
+		)
+	end
+
+	local function addDeliveries(list: Instance, business: Business, id: string, shown: Shown)
+		for index, delivery in (shown.Company.Deliveries or {}) :: { BusinessRules.Delivery } do
+			local isMine = delivery.Hauler == player.UserId
+			local label = Panel.createLabel({
+				Size = UDim2.new(1, -10, 0, 22),
+				LayoutOrder = 10 + index * 2,
+				TextSize = 16,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, list)
+			local function update()
+				local left = math.max(0, delivery.ArrivesAt - workspace:GetServerTimeNow())
+				label.Text = if isMine
+					then `🚚  You're bringing {delivery.Units}`
+					elseif delivery.Hauler then `🚚  A worker is bringing {delivery.Units}`
+					else `🚚  {delivery.Units} arrive in {math.floor(left / 60)}:{string.format(
+						"%02d",
+						math.floor(left % 60)
+					)}`
+			end
+			update()
+			task.spawn(function()
+				while label.Parent do
+					update()
+					task.wait(0.5)
+				end
+			end)
+			if isMine or not delivery.Hauler then
+				local pay = formatMoney(BusinessRules.getHaulPay(business, delivery.Units))
+				addButton(
+					list,
+					if isMine then "Let a truck bring it" else `Bring it yourself  +{pay}`,
+					11 + index * 2,
+					Panel.TileColor,
+					function()
+						BusinessClientService:Request("Haul", id, shown.OwnerId, delivery.Units)
+					end
+				)
+			end
+		end
+	end
+
 	local function fillStock(business: Business, id: string, shown: Shown)
 		local company = shown.Company
 		local facts = addColumn(page, MARGIN, 380, PAGE_TOP)
+		addPrices(facts, business, id, shown)
 		local sales = BusinessRules.getSales(business, company)
-		addText(facts, `{business.Icon}  Sells {sales} {business.Units} a minute`, 1)
 		addText(
 			facts,
-			`💵  Costs {formatMoney(business.UnitCost)}, sells for {formatMoney(
-				business.UnitPrice
-			)}`,
-			2
+			`{business.Icon}  Sells about {math.round(sales * 10) / 10} {business.Units} a minute`,
+			1
 		)
+		addText(facts, `💵  Each one costs you {formatMoney(business.UnitCost)}`, 2)
 		addText(
 			facts,
 			`💡  {formatMoney(BusinessRules.getUpkeep(business, company))} a minute to run`,
@@ -303,6 +371,7 @@ local function buildAsync()
 			if company.Stock > 0 then nil else Panel.DangerColor
 		)
 		local orders = addColumn(page, 404, 284, PAGE_TOP)
+		addDeliveries(orders, business, id, shown)
 		if not isAtOffice then
 			addText(orders, "Order at the business stand.", 1, Panel.MutedColor)
 			return
@@ -311,7 +380,7 @@ local function buildAsync()
 		for index, share in { 1, 0.25 } do
 			local units = BusinessRules.getOrder(business, company, share)
 			if units < 1 then
-				addText(orders, "The storage is full.", 1, Panel.MutedColor)
+				addText(orders, "No room for more stock.", 1, Panel.MutedColor)
 				return
 			end
 			local cost = units * business.UnitCost
@@ -378,8 +447,8 @@ local function buildAsync()
 			addPerson(
 				worker.Name,
 				if isManager
-					then "Manager: orders stock, upgrades, opens and closes"
-					else "Stocker: orders stock with till money",
+					then "Manager: stock, prices, upgrades, and opening"
+					else "Stocker: orders stock, and is paid to haul it",
 				options
 			)
 		end

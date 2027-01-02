@@ -6,6 +6,8 @@ export type Job = {
 	Description: string,
 	-- For one whole run, in cash.
 	Pay: number,
+	-- Shown in place of Pay when each run pays its own amount.
+	PayText: string?,
 	-- Extra for a run done in good time.
 	Tip: number?,
 	-- The vehicle lent for the shift.
@@ -97,6 +99,15 @@ Module.Jobs = {
 		Pay = 1400,
 		Vehicle = "Pickup",
 		Order = 10,
+	},
+	Supply = {
+		Name = "Supply Driver",
+		Icon = "🚚",
+		Description = "Bring a business the stock you chose to haul.",
+		Pay = 0,
+		PayText = "20% of its cost",
+		Vehicle = "Van",
+		Order = 11,
 	},
 } :: { [string]: Job? }
 

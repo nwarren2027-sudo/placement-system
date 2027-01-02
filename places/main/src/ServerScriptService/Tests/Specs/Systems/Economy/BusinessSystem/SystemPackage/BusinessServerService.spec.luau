@@ -52,6 +52,14 @@ local function createOwner(stock: number, till: number): (any, any)
 	return player, company
 end
 
+-- As if the truck had been on its way for long enough.
+local function receive(owner: any, company: any)
+	for _, delivery in company.Deliveries or {} do
+		delivery.ArrivesAt = 0
+	end
+	BusinessServerService:Receive(owner)
+end
+
 local function hire(owner: any, role: string?): any
 	local worker = createPlayer(5000)
 	BusinessServerService:HandleRequest(owner, "Hire", "Kiosk", owner.UserId, worker.UserId)
@@ -64,6 +72,9 @@ end
 
 describe("BusinessServerService", function()
 	beforeEach(function()
+		for player in saves do
+			BusinessServerService:Release(player)
+		end
 		saves = {}
 		BusinessServerService:Configure({
 			Businesses = { Kiosk = KIOSK, Stall = KIOSK, Cart = KIOSK },
@@ -155,8 +166,10 @@ describe("BusinessServerService", function()
 
 		BusinessServerService:Order(owner, "Kiosk", owner.UserId, 1)
 		local tillAfterFirst = company.Till
+		receive(owner, company)
 		company.Stock = 0
 		BusinessServerService:Order(owner, "Kiosk", owner.UserId, 1)
+		receive(owner, company)
 
 		expect(tillAfterFirst).toBe(0)
 		expect(company.Stock).toBe(120)
@@ -193,13 +206,15 @@ describe("BusinessServerService", function()
 
 			BusinessServerService:HandleRequest(worker, "Order", "Kiosk", id, 0.25)
 			BusinessServerService:HandleRequest(worker, "Upgrade", "Kiosk", id, "Storage")
+			BusinessServerService:HandleRequest(worker, "Price", "Kiosk", id, 2)
 			BusinessServerService:HandleRequest(worker, "Close", "Kiosk", id)
 			BusinessServerService:HandleRequest(worker, "Collect", "Kiosk", id)
 			BusinessServerService:HandleRequest(worker, "Sell", "Kiosk", id)
 
 			allowed[role] = {
-				Ordered = company.Stock > 0,
+				Ordered = company.Deliveries ~= nil,
 				Upgraded = company.Upgrades ~= nil,
+				Priced = company.PriceLevel ~= nil,
 				Closed = company.IsClosed == true,
 				TookMoney = saves[worker].Money ~= 5000,
 				Lost = saves[owner].Owned.Kiosk == nil,
@@ -210,6 +225,7 @@ describe("BusinessServerService", function()
 			return {
 				Ordered = ordered,
 				Upgraded = managed,
+				Priced = managed,
 				Closed = managed,
 				TookMoney = false,
 				Lost = false,
@@ -228,7 +244,7 @@ describe("BusinessServerService", function()
 
 		BusinessServerService:Order(worker, "Kiosk", owner.UserId, 1)
 
-		expect(company.Stock).toBe(0)
+		expect(company.Deliveries).toBeNil()
 		expect(company.Till).toBe(50)
 		expect(saves[worker].Money).toBe(5000)
 	end)
@@ -240,7 +256,63 @@ describe("BusinessServerService", function()
 		BusinessServerService:HandleRequest(owner, "Fire", "Kiosk", owner.UserId, worker.UserId)
 		BusinessServerService:Order(worker, "Kiosk", owner.UserId, 0.25)
 
-		expect(company.Stock).toBe(0)
+		expect(company.Deliveries).toBeNil()
+	end)
+
+	it("keeps room for stock that is on its way", function()
+		local owner, company = createOwner(0, 1000)
+
+		BusinessServerService:Order(owner, "Kiosk", owner.UserId, 1)
+		BusinessServerService:Receive(owner)
+		BusinessServerService:Order(owner, "Kiosk", owner.UserId, 1)
+		local stockBefore = company.Stock
+		receive(owner, company)
+		receive(owner, company)
+
+		expect(stockBefore).toBe(0)
+		expect(company.Stock).toBe(120)
+		expect(company.Till).toBe(520)
+	end)
+
+	it("lets one person haul a delivery, once", function()
+		local owner, company = createOwner(0, 1000)
+		local worker, stranger = hire(owner), createPlayer(0)
+		BusinessServerService:Order(owner, "Kiosk", owner.UserId, 1)
+
+		BusinessServerService:SetHauler(stranger, "Kiosk", owner.UserId, 120)
+		BusinessServerService:SetHauler(worker, "Kiosk", owner.UserId, 120)
+		BusinessServerService:SetHauler(owner, "Kiosk", owner.UserId, 120)
+		local haul = BusinessServerService:GetHaul(worker)
+		local results = {}
+		for _, player in { stranger, owner, worker, worker } do
+			table.insert(results, BusinessServerService:FinishHaul(player))
+		end
+
+		-- A fifth of the $480 it cost.
+		expect(haul.Pay).toBe(96)
+		expect(results).toEqual({ false, false, true, false })
+		expect(company.Stock).toBe(120)
+		expect(#company.Deliveries).toBe(0)
+	end)
+
+	it("sells a shopper the cheapest open company's goods", function()
+		local dear, dearCompany = createOwner(50, 0)
+		local cheap, cheapCompany = createOwner(5, 0)
+		BusinessServerService:SetPriceLevel(dear, "Kiosk", dear.UserId, 1)
+
+		local first = BusinessServerService:GetOffer("Kiosk")
+		local wasSold = BusinessServerService:SellGoods("Kiosk", first.OwnerId, 5, 60)
+		local wasOversold = BusinessServerService:SellGoods("Kiosk", first.OwnerId, 1, 12)
+		local second = BusinessServerService:GetOffer("Kiosk")
+		dearCompany.IsClosed = true
+
+		expect(first.OwnerId).toBe(cheap.UserId)
+		expect({ wasSold, wasOversold }).toEqual({ true, false })
+		expect(cheapCompany.Stock).toBe(0)
+		expect(cheapCompany.Till).toBe(60)
+		expect(second.OwnerId).toBe(dear.UserId)
+		expect(BusinessServerService:GetOffer("Kiosk")).toBeNil()
+		expect(BusinessServerService:SellGoods("Kiosk", dear.UserId, 1, 12)).toBe(false)
 	end)
 
 	it("charges more for each upgrade level and stops at the last", function()
@@ -266,8 +338,11 @@ describe("BusinessServerService", function()
 		BusinessServerService:HandleRequest(owner, "Upgrade", "Kiosk", id, "Everything")
 		BusinessServerService:HandleRequest(owner, "Order", "Nowhere", id, 1)
 		BusinessServerService:HandleRequest(owner, "Order", "Kiosk", "me", 1)
+		BusinessServerService:HandleRequest(owner, "Price", "Kiosk", id, 0 / 0)
+		BusinessServerService:HandleRequest(owner, "Price", "Kiosk", id, 40)
 
-		expect(company.Stock).toBe(0)
+		expect(company.Deliveries).toBeNil()
+		expect(company.PriceLevel).toBeNil()
 		expect(company.Till).toBe(1000)
 		expect(company.Upgrades).toBeNil()
 	end)

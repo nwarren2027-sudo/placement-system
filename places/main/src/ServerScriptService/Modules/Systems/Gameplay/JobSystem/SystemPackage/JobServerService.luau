@@ -38,6 +38,8 @@ export type Plan = {
 	-- Extra pay for a run that is over within TipSeconds.
 	Tip: number?,
 	TipSeconds: number?,
+	-- Hands over what the run was for, once. The shift ends without pay if it returns false.
+	Finish: (() -> boolean)?,
 }
 type Phase = "Working" | "Waiting" | "Bite"
 -- What the player's screen shows. Times are in workspace:GetServerTimeNow().
@@ -72,8 +74,8 @@ type State = Shift & {
 	Ticket: number,
 }
 export type Config = {
-	-- A new run of the job near a position, or nil when there is none to do.
-	CreatePlan: (player: Player, jobId: string, from: Vector3) -> Plan?,
+	-- A new run of the job near a position, or nil when there is none to do, and maybe why.
+	CreatePlan: (player: Player, jobId: string, from: Vector3) -> (Plan?, string?),
 	-- Lends the vehicle the job comes with, near the board at this position.
 	LendVehicle: (player: Player, jobId: string, board: Vector3) -> Model?,
 	TakeVehicle: (vehicle: Model) -> (),
@@ -184,6 +186,11 @@ local function finishRun(player: Player, shift: State)
 	const now = workspace:GetServerTimeNow()
 	const isQuick = plan.TipSeconds ~= nil and now - shift.PlanStart <= plan.TipSeconds
 	const amount = plan.Pay + (if isQuick then plan.Tip or 0 else 0)
+	if plan.Finish and not plan.Finish() then
+		endShift(player)
+		getConfig().Notify(player, "Your shift ended because this delivery isn't needed anymore.")
+		return
+	end
 	getConfig().ClearRun(player)
 	-- The next run replaces this one before any money moves, so a run can't pay twice.
 	const nextPlan =
@@ -285,9 +292,9 @@ function Module:StartShift(player: Player, jobId: string): string?
 	if not board or not Reach.isNear(player, board, BOARD_DISTANCE) then
 		return "Go to a job board to start work."
 	end
-	const plan = getConfig().CreatePlan(player, jobId, board)
+	const plan, problem = getConfig().CreatePlan(player, jobId, board)
 	if not plan then
-		return "There's no work like that near here. Try another board."
+		return problem or "There's no work like that near here. Try another board."
 	end
 	endShift(player)
 	const vehicle = getConfig().LendVehicle(player, jobId, board)

@@ -28,6 +28,7 @@ local player: any
 local root: Part
 local steps: { any }
 local tipSeconds = nil :: number?
+local finish = nil :: (() -> boolean)?
 local earned: { number }
 local vehicle: Model
 local lentCount = 0
@@ -71,10 +72,17 @@ describe("JobServerService", function()
 		player = createPlayer()
 		vehicle = Instance.new("Model")
 		vehicle.Parent = player.Character
+		finish = nil
 		earned, tipSeconds, lentCount, driven, speed = {}, nil, 0, nil, 0
 		JobServerService:Configure({
 			CreatePlan = function()
-				return { Steps = steps, Pay = PAY, Tip = TIP, TipSeconds = tipSeconds }
+				return {
+					Steps = steps,
+					Pay = PAY,
+					Tip = TIP,
+					TipSeconds = tipSeconds,
+					Finish = finish,
+				}
 			end,
 			LendVehicle = function()
 				lentCount += 1
@@ -196,6 +204,25 @@ describe("JobServerService", function()
 		JobServerService:UseSpot(player)
 
 		expect(earned).toEqual({ PAY + TIP, PAY })
+	end)
+
+	it("pays only when what the run was for could be handed over", function()
+		finish = function()
+			return false
+		end
+		start({ use() })
+		JobServerService:UseSpot(player)
+		const earnedWithout = #earned
+		const indexAfter = getIndex()
+		finish = function()
+			return true
+		end
+		start({ use() })
+		JobServerService:UseSpot(player)
+
+		expect(earnedWithout).toBe(0)
+		expect(indexAfter).toBeNil()
+		expect(earned).toEqual({ PAY })
 	end)
 
 	it("catches a fish only during a bite", function()

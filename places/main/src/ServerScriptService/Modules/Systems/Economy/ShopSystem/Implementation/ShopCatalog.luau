@@ -2,13 +2,23 @@
 
 type Prices = { [string]: number? }
 
-const GROCERY: Prices =
-	{ WaterBottle = 4, Burger = 12, Flashlight = 45, FirstAidKit = 90, Backpack = 250 }
-const RESTAURANT: Prices = { WaterBottle = 5, Burger = 10 }
+const GROCERY: Prices = {
+	WaterBottle = 4,
+	Cola = 5,
+	Watermelon = 6,
+	CakeSlice = 9,
+	Burger = 12,
+	Flashlight = 45,
+	FirstAidKit = 90,
+	Backpack = 250,
+}
+const RESTAURANT: Prices = { WaterBottle = 5, Cola = 6, CakeSlice = 8, Burger = 10 }
+const PIZZERIA: Prices = { WaterBottle = 5, Cola = 6, PizzaSlice = 8, CakeSlice = 8 }
+const CLOTHING: Prices = { Backpack = 220 }
 
 local Module = {}
 
--- Prices by item, for each building on the map that sells something. Buildings not listed are
+-- The usual prices by item, for each building on the map that sells something. Buildings not listed are
 -- closed until their own kind of stock exists.
 Module.Shops = {
 	["Bayside Grocery"] = GROCERY,
@@ -29,7 +39,9 @@ Module.Shops = {
 	Tavern = RESTAURANT,
 	["The Copper Spoon"] = RESTAURANT,
 	["The Waffle Counter"] = RESTAURANT,
-	["Tony's Slice House"] = RESTAURANT,
+	["Tony's Slice House"] = PIZZERIA,
+	["Coastline Clothing"] = CLOTHING,
+	["Second Wave Thrift"] = CLOTHING,
 } :: { [string]: Prices? }
 
 return Module

@@ -198,4 +198,13 @@ Module.Businesses = {
 	ClubVoltaje = define("Club Voltaje", "Solmare Beach", "Nightclub", "BCH-023"),
 } :: { [string]: BusinessRules.Business? }
 
+function Module.findByName(name: string): string?
+	for id, business in Module.Businesses :: { [string]: BusinessRules.Business } do
+		if business.Name == name then
+			return id
+		end
+	end
+	return nil
+end
+
 return Module

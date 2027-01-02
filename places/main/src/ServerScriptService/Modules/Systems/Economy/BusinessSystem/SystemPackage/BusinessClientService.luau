@@ -21,6 +21,8 @@ type Action =
 	| "Close"
 	| "Upgrade"
 	| "Order"
+	| "Haul"
+	| "Price"
 	| "Hire"
 	| "Promote"
 	| "Demote"

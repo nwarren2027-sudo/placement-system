@@ -4,6 +4,12 @@
 	Makes up a run of each job from what is near the player.
 ]]
 
+const BusinessCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Economy/BusinessSystem/Implementation/BusinessCatalog"
+)
+const BusinessServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Economy/BusinessSystem/SystemPackage/BusinessServerService"
+)
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
@@ -549,6 +555,51 @@ local function planCleaner(from: Vector3): Run?
 	return { Steps = steps, Props = props }
 end
 
+-- Stock from a warehouse to the business that waits for it.
+local function createSupplyPlan(player: Player, from: Vector3): (JobServerService.Plan?, string?)
+	const haul = BusinessServerService:GetHaul(player)
+	const business = haul and BusinessCatalog.Businesses[haul.BusinessId]
+	if not haul or not business then
+		return nil, "Order stock at a business first, then choose to bring it yourself."
+	end
+	local stand = nil :: Vector3?
+	for _, target in InteractionServerService:GetTargets("Business") do
+		if target:GetAttribute("Business") == haul.BusinessId then
+			stand = JobSites.getStand(target)
+		end
+	end
+	const depot = take(JobSites.getSpots("Freight"), from, 0, 1800, {})
+	if not stand or not depot then
+		return nil, nil
+	end
+	return {
+		Pay = haul.Pay,
+		Finish = function()
+			return BusinessServerService:FinishHaul(player)
+		end,
+		Steps = {
+			{
+				Kind = "Use",
+				Text = `Load {haul.Units} {business.Units} into your van`,
+				Place = `Warehouse, {getArea(depot.Position)}`,
+				Position = depot.Position,
+				Action = "Load stock",
+				Seconds = 5,
+			},
+			{
+				Kind = "Use",
+				Text = `Carry the stock to the stand at {business.Name}`,
+				Place = business.Name,
+				Position = stand,
+				Action = "Unload stock",
+				Seconds = 5,
+				Carry = "Crate",
+			},
+		},
+	},
+		nil
+end
+
 const PLANS = {
 	Cleaner = planCleaner,
 	Cook = planCook,
@@ -563,12 +614,19 @@ const PLANS = {
 } :: { [string]: ((from: Vector3) -> Run?)? }
 
 -- A new run of the job, or nil when the job doesn't exist or there is nothing to do near here.
-function Module.createPlan(jobId: string, from: Vector3): JobServerService.Plan?
+function Module.createPlan(
+	player: Player,
+	jobId: string,
+	from: Vector3
+): (JobServerService.Plan?, string?)
+	if jobId == "Supply" then
+		return createSupplyPlan(player, from)
+	end
 	const job = JobCatalog.Jobs[jobId]
 	const plan = PLANS[jobId]
 	const run = plan and plan(from)
 	if not job or not run then
-		return nil
+		return nil, nil
 	end
 	return {
 		Steps = run.Steps,
@@ -576,7 +634,8 @@ function Module.createPlan(jobId: string, from: Vector3): JobServerService.Plan?
 		Pay = job.Pay,
 		Tip = job.Tip,
 		TipSeconds = if job.Tip then getTipSeconds(from, run.Steps) else nil,
-	}
+	},
+		nil
 end
 
 return Module

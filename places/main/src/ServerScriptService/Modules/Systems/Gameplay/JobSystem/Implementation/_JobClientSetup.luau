@@ -47,7 +47,7 @@ local function getJob(jobId: string): JobCatalog.Job
 end
 
 local function getPayText(job: JobCatalog.Job): string
-	const pay = Panel.tint(formatMoney(job.Pay), Panel.MoneyColor)
+	const pay = Panel.tint(job.PayText or formatMoney(job.Pay), Panel.MoneyColor)
 	return if job.Tip then `{pay}  +{formatMoney(job.Tip)} tip` else pay
 end
 

@@ -16,6 +16,10 @@ const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 type Business = BusinessRules.Business
 type Company = BusinessRules.Company
 type Role = BusinessRules.Role
+-- What a shopper gets at an address that players own.
+export type Offer = { OwnerId: number, OwnerName: string, Company: Company }
+-- Stock that a player is bringing to a company.
+export type Haul = { BusinessId: string, OwnerId: number, Units: number, Pay: number }
 export type Owned = { [string]: Company? }
 export type Config = {
 	Businesses: { [string]: Business? },
@@ -42,12 +46,19 @@ type Access = { Owner: Player, Business: Business, Company: Company, Role: "Owne
 const TRADE_SECONDS = 60
 const OFFICE_DISTANCE = 16
 const MAX_RECORDS = 20
--- Sales and running costs within this many seconds share one record.
+-- Records that come often share one line for this many seconds.
 const RECORD_SECONDS = 3600
 -- Part of a full stock: what a new business comes with, and the sizes of an order.
 const STARTER_SHARE = 0.25
 const ORDER_SHARES = { [0.25] = true, [1] = true } :: { [number]: boolean? }
-const SALES_TEXT, UPKEEP_TEXT = "Sales", "Running costs"
+const SALES_TEXT, UPKEEP_TEXT, COUNTER_TEXT = "Sales", "Running costs", "Sold to players"
+const SHARED_RECORDS = { [SALES_TEXT] = true, [UPKEEP_TEXT] = true, [COUNTER_TEXT] = true } :: {
+	[string]: boolean?,
+}
+const DELIVERY_SECONDS = 60
+const MAX_DELIVERIES = 4
+-- A truck brings the stock after this long when a player who said they would hasn't.
+const HAUL_SECONDS = 20 * 60
 const TOO_FAR = "You're too far from the business stand."
 const NOT_ALLOWED = "Your role here doesn't allow that."
 
@@ -57,6 +68,7 @@ local config = nil :: Config?
 local residents = {} :: { [number]: Player? }
 local visits = {} :: { [Player]: { Id: string, Position: Vector3 }? }
 local limiter = RateLimiter.new(10)
+local random = Random.new()
 
 local function getConfig(): Config
 	if not config then
@@ -166,7 +178,7 @@ local function addRecord(company: Company, text: string, amount: number)
 		company.Expenses -= amount
 	end
 	local now = os.time()
-	if text == SALES_TEXT or text == UPKEEP_TEXT then
+	if SHARED_RECORDS[text] then
 		for _, entry in company.Records do
 			if entry.Text == text and now - entry.Time < RECORD_SECONDS then
 				entry.Amount += amount
@@ -302,7 +314,7 @@ function Module:Collect(player: Player, businessId: string): (boolean, string?)
 	return true, nil
 end
 
--- Orders this share of a full stock, or what there is room for.
+-- Orders this share of a full stock, or what there is room for. A truck brings it later.
 function Module:Order(
 	player: Player,
 	businessId: string,
@@ -321,9 +333,186 @@ function Module:Order(
 	if units < 1 then
 		return false, "The storage is full."
 	end
+	if #(company.Deliveries or {}) >= MAX_DELIVERIES then
+		return false, "Wait for a delivery to arrive first."
+	end
 	return spend(player, access, units * access.Business.UnitCost, "Stock", function()
-		company.Stock += units
+		local deliveries = company.Deliveries or {}
+		table.insert(deliveries, { Units = units, ArrivesAt = os.time() + DELIVERY_SECONDS })
+		company.Deliveries = deliveries
 	end)
+end
+
+-- Unloads what has arrived at the player's companies.
+function Module:Receive(player: Player)
+	local now = os.time()
+	local hasArrived = false
+	for id, company in getOwned(player) do
+		local deliveries: { BusinessRules.Delivery } = company.Deliveries or {}
+		for index = #deliveries, 1, -1 do
+			local delivery = deliveries[index]
+			if delivery.ArrivesAt <= now then
+				table.remove(deliveries, index)
+				company.Stock += delivery.Units
+				hasArrived = true
+				local business = getConfig().Businesses[id]
+				if business then
+					getConfig().Notify(
+						player,
+						`🚚 {delivery.Units} {business.Units} arrived at {business.Name}.`
+					)
+				end
+			end
+		end
+		if #deliveries == 0 then
+			company.Deliveries = nil
+		end
+	end
+	if hasArrived then
+		commit(player)
+	end
+end
+
+--[[
+	Leaves a delivery of this many units for the player to bring themselves, or gives
+	the one they already had back to the truck.
+]]
+function Module:SetHauler(
+	player: Player,
+	businessId: string,
+	ownerId: number,
+	units: number
+): (boolean, string?)
+	local access = getAccess(player, businessId, ownerId)
+	if not access then
+		return false, nil
+	end
+	local free = nil :: BusinessRules.Delivery?
+	for _, delivery in (access.Company.Deliveries or {}) :: { BusinessRules.Delivery } do
+		if delivery.Hauler == player.UserId then
+			delivery.Hauler = nil
+			delivery.ArrivesAt = os.time() + DELIVERY_SECONDS
+			commit(access.Owner)
+			return true, "A truck will bring it."
+		end
+		if not delivery.Hauler and delivery.Units == units then
+			free = delivery
+		end
+	end
+	if not free then
+		return false, "That delivery is already on its way."
+	end
+	if Module:GetHaul(player) then
+		return false, "Bring the stock you already have waiting first."
+	end
+	free.Hauler = player.UserId
+	free.ArrivesAt = os.time() + HAUL_SECONDS
+	commit(access.Owner)
+	return true, "Start Supply Driver at a job board to bring it."
+end
+
+-- The delivery the player said they would bring, if any, and its place in the company.
+local function findHaul(player: Player): (Haul?, Company?, number?)
+	for ownerId in residents do
+		for id, company in getOwned(residents[ownerId] :: Player) do
+			for index, delivery in (company.Deliveries or {}) :: { BusinessRules.Delivery } do
+				local business = getConfig().Businesses[id]
+				if
+					delivery.Hauler == player.UserId
+					and business
+					and getAccess(player, id, ownerId)
+				then
+					return {
+						BusinessId = id,
+						OwnerId = ownerId,
+						Units = delivery.Units,
+						Pay = BusinessRules.getHaulPay(business, delivery.Units),
+					},
+						company,
+						index
+				end
+			end
+		end
+	end
+	return nil, nil, nil
+end
+
+function Module:GetHaul(player: Player): Haul?
+	return (findHaul(player))
+end
+
+-- Unloads the stock the player brought. False when it is no longer theirs to bring.
+function Module:FinishHaul(player: Player): boolean
+	local haul, company, index = findHaul(player)
+	if not haul or not company or not index then
+		return false
+	end
+	table.remove(company.Deliveries :: { any }, index)
+	company.Stock += haul.Units
+	commit(residents[haul.OwnerId] :: Player)
+	return true
+end
+
+-- Who serves shoppers at this address: the cheapest open company with stock, then the one
+-- with the most. Nil when no owner can.
+function Module:GetOffer(businessId: string): Offer?
+	local best = nil :: Offer?
+	for ownerId, owner in residents :: { [number]: Player } do
+		local company = getCompany(owner, businessId)
+		if not company or company.IsClosed or company.Stock < 1 then
+			continue
+		end
+		local level = company.PriceLevel or 0
+		local bestLevel = if best then best.Company.PriceLevel or 0 else math.huge
+		if
+			not best
+			or level < bestLevel
+			or (level == bestLevel and company.Stock > best.Company.Stock)
+		then
+			best = { OwnerId = ownerId, OwnerName = owner.DisplayName, Company = company }
+		end
+	end
+	return best
+end
+
+--[[
+	Moves goods out of a company's stock and their price into its till, both or neither.
+	Call it from the sale that charges the shopper. It never yields.
+]]
+function Module:SellGoods(
+	businessId: string,
+	ownerId: number,
+	units: number,
+	amount: number
+): boolean
+	local owner = residents[ownerId]
+	local company = owner and getCompany(owner, businessId)
+	if not owner or not company or company.IsClosed or company.Stock < units then
+		return false
+	end
+	company.Stock -= units
+	company.Till += amount
+	addRecord(company, COUNTER_TEXT, amount)
+	commit(owner)
+	return true
+end
+
+function Module:SetPriceLevel(
+	player: Player,
+	businessId: string,
+	ownerId: number,
+	level: number
+): (boolean, string?)
+	local access = getAccess(player, businessId, ownerId)
+	if not access or not BusinessRules.isPriceLevel(level) then
+		return false, nil
+	end
+	if access.Role == "Stocker" then
+		return false, NOT_ALLOWED
+	end
+	access.Company.PriceLevel = if level == 0 then nil else level
+	commit(access.Owner)
+	return true, nil
 end
 
 function Module:Upgrade(
@@ -445,8 +634,11 @@ function Module:Trade(player: Player)
 			continue
 		end
 		hasTraded = true
-		local units = math.min(company.Stock, BusinessRules.getSales(business, company))
-		local revenue = units * business.UnitPrice
+		-- Part of a sale is a chance of one, or a shop with one sale a minute could
+		-- raise its prices for free.
+		local sales = math.floor(BusinessRules.getSales(business, company) + random:NextNumber())
+		local units = math.min(company.Stock, sales)
+		local revenue = units * BusinessRules.getPrice(company, business.UnitPrice)
 		local upkeep = math.min(BusinessRules.getUpkeep(business, company), company.Till + revenue)
 		company.Stock -= units
 		company.Till += revenue - upkeep
@@ -494,6 +686,10 @@ function Module:HandleRequest(
 		return
 	elseif action == "Order" then
 		_, message = Module:Order(player, businessId, ownerId, value)
+	elseif action == "Haul" then
+		_, message = Module:SetHauler(player, businessId, ownerId, value)
+	elseif action == "Price" then
+		_, message = Module:SetPriceLevel(player, businessId, ownerId, value)
 	elseif action == "Hire" then
 		_, message = Module:Hire(player, businessId, value)
 	elseif action == "Promote" or action == "Demote" then
@@ -524,6 +720,14 @@ function Module:Start()
 	)
 	Players.PlayerRemoving:Connect(function(player)
 		Module:Release(player)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, player in Players:GetPlayers() do
+				Module:Receive(player)
+			end
+		end
 	end)
 	task.spawn(function()
 		while true do

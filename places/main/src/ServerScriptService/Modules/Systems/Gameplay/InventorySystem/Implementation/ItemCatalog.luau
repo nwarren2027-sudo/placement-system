@@ -12,7 +12,12 @@ export type Look = {
 	-- Shines from the item's front while it is held.
 	HasLight: boolean?,
 }
-export type Item = InventoryRules.Item & { Description: string, Look: Look }
+export type Item = InventoryRules.Item & {
+	Description: string,
+	-- The tab it is under in shops: Food, Drinks, or Supplies.
+	Category: string,
+	Look: Look,
+}
 
 local Module = {}
 
@@ -26,6 +31,7 @@ Module.Items = {
 		Description = "Lights up dark places. Click or tap to switch it.",
 		MaxStack = 1,
 		EquipSlot = "Hands",
+		Category = "Supplies",
 		Look = {
 			MeshId = "rbxassetid://115955313",
 			TextureId = "rbxassetid://115984370",
@@ -41,6 +47,7 @@ Module.Items = {
 		MaxStack = 1,
 		EquipSlot = "Back",
 		ExtraSlots = 8,
+		Category = "Supplies",
 		Look = {
 			MeshId = "rbxassetid://6461426751",
 			TextureId = "rbxassetid://6264206308",
@@ -54,6 +61,7 @@ Module.Items = {
 		Description = "A cold bottle of water.",
 		MaxStack = 10,
 		EquipSlot = "Hands",
+		Category = "Drinks",
 		Look = {
 			MeshId = "rbxassetid://5645457673",
 			TextureId = "rbxassetid://4866095834",
@@ -66,6 +74,7 @@ Module.Items = {
 		Description = "Fresh off the grill.",
 		MaxStack = 10,
 		EquipSlot = "Hands",
+		Category = "Food",
 		Look = {
 			MeshId = "rbxassetid://10295114457",
 			TextureId = "rbxassetid://10295103222",
@@ -79,12 +88,65 @@ Module.Items = {
 		Description = "Bandages and basics in a tough case.",
 		MaxStack = 3,
 		EquipSlot = "Hands",
+		Category = "Supplies",
 		Look = {
 			MeshId = "rbxassetid://45021509",
 			TextureId = "rbxassetid://45021236",
 			Scale = Vector3.one * 0.8,
 			Size = Vector3.new(1.6, 1.1, 0.5),
 			Hold = CFrame.new(0, 0.5, 0),
+		},
+	},
+	PizzaSlice = {
+		Name = "Pizza slice",
+		Description = "Pepperoni, straight from the oven.",
+		MaxStack = 10,
+		EquipSlot = "Hands",
+		Category = "Food",
+		Look = {
+			MeshId = "rbxassetid://22589477",
+			TextureId = "rbxassetid://22589467",
+			Scale = Vector3.one * 0.7,
+			Size = Vector3.new(0.7, 0.3, 1),
+		},
+	},
+	CakeSlice = {
+		Name = "Cake slice",
+		Description = "Strawberry cake with a cherry on top.",
+		MaxStack = 10,
+		EquipSlot = "Hands",
+		Category = "Food",
+		Look = {
+			MeshId = "rbxassetid://16211718",
+			TextureId = "rbxassetid://16211592",
+			Scale = Vector3.one * 0.55,
+			Size = Vector3.new(0.6, 0.8, 0.6),
+		},
+	},
+	Watermelon = {
+		Name = "Watermelon",
+		Description = "A cool, juicy slice.",
+		MaxStack = 10,
+		EquipSlot = "Hands",
+		Category = "Food",
+		Look = {
+			MeshId = "rbxassetid://22770654",
+			TextureId = "rbxassetid://22770653",
+			Scale = Vector3.one * 0.6,
+			Size = Vector3.new(0.7, 0.7, 0.4),
+		},
+	},
+	Cola = {
+		Name = "Cola",
+		Description = "An ice-cold can with plenty of fizz.",
+		MaxStack = 10,
+		EquipSlot = "Hands",
+		Category = "Drinks",
+		Look = {
+			MeshId = "rbxassetid://10470609",
+			TextureId = "rbxassetid://10470600",
+			Scale = Vector3.one * 0.75,
+			Size = Vector3.new(0.45, 0.77, 0.45),
 		},
 	},
 } :: { [string]: Item? }
