@@ -18,6 +18,18 @@ const SHARED_CARS = {
 	{ Id = "Pickup", X = -1180, Z = -1207 },
 	{ Id = "Van", X = -1206, Z = -1211 },
 }
+-- One free boat on the mainland and one at each island, so nobody is left stranded.
+const SHARED_BOATS = {
+	"MAR-BS-05",
+	"BCH-BS-05",
+	"BCH-BS-41",
+	"LUX-BS-10",
+	"RST-BS-02",
+	"FSH-BS-03",
+	"MNG-BS-02",
+	"RMT-BS-01",
+	"PRI-BS-02",
+}
 -- Toward the avenue at the street's west end.
 const HEADING = Vector3.new(-102, 0, -16)
 const USE_DISTANCE = 13
@@ -56,12 +68,12 @@ local function findGround(x: number, z: number): CFrame
 	return CFrame.lookAlong(position, HEADING)
 end
 
-local function shareCarAsync(id: string, home: CFrame)
+local function shareAsync(id: string, interaction: string, home: CFrame)
 	local model = VehicleServerService:Spawn(id, home)
 	if not model then
 		return
 	end
-	model:SetAttribute("Interaction", "Vehicle")
+	model:SetAttribute("Interaction", interaction)
 	model:SetAttribute("ObjectText", model.Name)
 	CollectionService:AddTag(model, "Interactable")
 	local idleFor = 0
@@ -92,21 +104,33 @@ function Module:Init()
 		end,
 		DefaultWheels = VehicleCatalog.DefaultWheels,
 	})
+	local function enter(player: Player, target: Instance): string?
+		local didEnter = VehicleServerService:Enter(player, target :: Model)
+		return if didEnter then nil else "There's no free seat."
+	end
 	InteractionServerService:Register("Vehicle", {
 		ActionText = "Get in",
 		ObjectText = "Car",
 		MaxDistance = USE_DISTANCE,
-		Use = function(player, target)
-			local didEnter = VehicleServerService:Enter(player, target :: Model)
-			return if didEnter then nil else "There's no free seat."
-		end,
+		Use = enter,
+	})
+	InteractionServerService:Register("Boat", {
+		ActionText = "Board",
+		ObjectText = "Boat",
+		MaxDistance = VehicleCatalog.BoardDistance,
+		Use = enter,
 	})
 end
 
 function Module:Start()
 	sharePreviews()
 	for _, car in SHARED_CARS do
-		task.spawn(shareCarAsync, car.Id, findGround(car.X, car.Z))
+		task.spawn(shareAsync, car.Id, "Vehicle", findGround(car.X, car.Z))
+	end
+	for _, berth in CollectionService:GetTagged("BoatSpawn") do
+		if table.find(SHARED_BOATS, berth:GetAttribute("SpawnId") :: string) then
+			task.spawn(shareAsync, "Speedboat", "Boat", berth:GetPivot())
+		end
 	end
 end
 

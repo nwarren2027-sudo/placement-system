@@ -73,10 +73,10 @@ const DUSK: Look = {
 	Outdoor = rgb(128, 102, 116),
 	Brightness = 1.8,
 	Exposure = 0.05,
-	Air = rgb(255, 178, 130),
-	Decay = rgb(142, 80, 92),
+	Air = rgb(255, 160, 140),
+	Decay = rgb(152, 78, 118),
 	Haze = 2.2,
-	Clouds = rgb(255, 184, 150),
+	Clouds = rgb(255, 166, 158),
 }
 
 local function at(look: Look, clock: number): Look

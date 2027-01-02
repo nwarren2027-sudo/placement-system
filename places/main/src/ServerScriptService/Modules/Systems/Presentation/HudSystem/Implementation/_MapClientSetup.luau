@@ -26,11 +26,11 @@ const ZOOM_STEP = 1.5
 const TAP_DISTANCE = 8
 const ARRIVE_DISTANCE = 30
 const METERS_PER_STUD = 0.28
-const WAYPOINT_COLOR = Color3.fromRGB(255, 214, 64)
 const ICONS = {
 	ATM = "💳",
 	Bank = "🏦",
 	Food = "🍔",
+	Dock = "⚓",
 	Garage = "🅿",
 	Repair = "🔧",
 	Service = "🏢",
@@ -40,6 +40,7 @@ const ICONS = {
 -- Every kind shows up close. Only some are worth seeing from far away.
 const KIND_SPANS = {
 	ATM = 2000,
+	Dock = 9000,
 	Garage = 2600,
 	Repair = 2600,
 	Food = 2600,
@@ -52,7 +53,8 @@ const KIND_SPANS = {
 }
 const NAME_SPAN = 1300
 -- There are many of these, all alike, so the list shows the nearest one and the map no names.
-const REPEATED_KINDS = { ATM = true, Garage = true, Repair = true } :: { [string]: boolean? }
+const REPEATED_KINDS =
+	{ ATM = true, Dock = true, Garage = true, Repair = true } :: { [string]: boolean? }
 
 local Module = {}
 
@@ -131,7 +133,7 @@ local function addLabels(map: MapView.MapView)
 	for _, area in areas do
 		local label = createIcon(area.Name, 15, 3)
 		label.AnchorPoint = Vector2.new(0.5, area.Anchor)
-		label.Font = Enum.Font.GothamBold
+		label.Font = Panel.BoldFont
 		map:SetMarker(label, area.Position, { MinSpan = NAME_SPAN })
 	end
 end
@@ -147,10 +149,10 @@ local function showWaypointInWorld()
 	local label = Panel.createLabel({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Size = UDim2.fromOffset(180, 60),
-		TextColor3 = WAYPOINT_COLOR,
+		TextColor3 = Panel.AccentColor,
 		TextStrokeTransparency = 0,
 		TextSize = 18,
-		Font = Enum.Font.GothamBold,
+		Font = Panel.BoldFont,
 	}, gui)
 	RunService.PreRender:Connect(function()
 		local waypoint = NavigationClientService:GetWaypoint()
@@ -183,7 +185,7 @@ local function buildAsync()
 	local map = MapView.new(data)
 	addLabels(map)
 	local arrow = createIcon("▲", 28, 5)
-	arrow.TextColor3 = Color3.fromRGB(120, 220, 255)
+	arrow.TextColor3 = Panel.AccentColor
 	arrow.TextStrokeTransparency = 0
 	local waypointIcon = createIcon("📍", 22, 4)
 	NavigationClientService:ObserveChanged(function()
@@ -197,7 +199,7 @@ local function buildAsync()
 
 	local minimap = HudClientService:CreateCluster(
 		"Minimap",
-		Vector2.new(1, 0),
+		Vector2.zero,
 		Vector2.new(MINIMAP_SIZE, MINIMAP_SIZE + 20)
 	)
 	local minimapButton = Panel.create("TextButton", {
@@ -206,12 +208,24 @@ local function buildAsync()
 		Size = UDim2.fromOffset(MINIMAP_SIZE, MINIMAP_SIZE),
 		BackgroundTransparency = 1,
 	}, minimap)
-	Panel.create("UICorner", {}, minimapButton)
+	Panel.create("UICorner", { CornerRadius = UDim.new(0.5, 0) }, minimapButton)
 	Panel.create("UIStroke", {
 		Color = Panel.PanelColor,
-		Thickness = 2,
+		Thickness = 4,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, minimapButton)
+	-- Rides around the edge as the map turns.
+	local northBadge = Panel.createLabel({
+		Text = "N",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Panel.PanelColor,
+		TextSize = 14,
+		Font = Panel.BoldFont,
+		ZIndex = 6,
+	}, minimapButton)
+	Panel.create("UICorner", { CornerRadius = UDim.new(0.5, 0) }, northBadge)
 	local areaLabel = Panel.createLabel({
 		Size = UDim2.fromOffset(MINIMAP_SIZE, 18),
 		Position = UDim2.fromOffset(0, MINIMAP_SIZE + 3),
@@ -221,6 +235,7 @@ local function buildAsync()
 		TextWrapped = false,
 	}, minimap)
 	map.Frame.Parent = minimapButton
+	map:SetRound(true)
 
 	local panel = Panel.newAsync("Map", PANEL_SIZE)
 	local root = panel.Root
@@ -229,6 +244,7 @@ local function buildAsync()
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.fromOffset(200, 44),
 		TextSize = 20,
+		Font = Panel.BoldFont,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, root)
 	local host = Panel.create("TextButton", {
@@ -333,6 +349,7 @@ local function buildAsync()
 			return
 		end
 		map.Frame.Parent = host
+		map:SetRound(false)
 		span = OPEN_SPAN
 		panel:Open(findMeButton)
 		findMe()
@@ -340,6 +357,7 @@ local function buildAsync()
 	end
 	panel.OnClosed = function()
 		map.Frame.Parent = minimapButton
+		map:SetRound(true)
 	end
 	HudClientService:AddButton({
 		Name = "Map",
@@ -418,6 +436,8 @@ local function buildAsync()
 			areaLabel.Text = MapMath.getAreaName(data, position) or "Solmare Bay"
 			if minimap.Visible then
 				map:Show(position, MINIMAP_SPAN, heading)
+				northBadge.Position =
+					UDim2.fromScale(0.5 - math.sin(heading) / 2, 0.5 - math.cos(heading) / 2)
 			end
 		end
 		task.wait(MINIMAP_SECONDS)

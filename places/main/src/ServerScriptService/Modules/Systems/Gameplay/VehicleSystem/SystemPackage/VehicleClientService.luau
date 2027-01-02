@@ -18,6 +18,7 @@ const TAG = "Vehicle"
 const ID_ATTRIBUTE = "VehicleId"
 -- Wheels farther from the camera than this stay still.
 const WHEEL_VIEW_DISTANCE = 260
+const WAKE_SPEED = 6
 const STEER_SPEED = 4.5 -- full turns of the wheel per second
 const FLIPPED_UP, FLIPPED_SECONDS, FLIPPED_SPEED = 0.3, 2, 12
 
@@ -85,10 +86,23 @@ local function guessSteer(car: VehiclePhysics.Car, speed: number): number
 	return math.clamp(math.atan(turn * wheelbase / speed), -0.6, 0.6)
 end
 
+local function showWake(chassis: BasePart, speed: number)
+	for _, emitter in chassis:GetDescendants() do
+		if emitter:IsA("ParticleEmitter") then
+			emitter.Enabled = math.abs(speed) > WAKE_SPEED
+			emitter.Rate = math.clamp(math.abs(speed), 0, 60)
+		end
+	end
+end
+
 local function turnWheels(vehicle: Vehicle, deltaTime: number)
 	local car = vehicle.Car
 	local chassis = car.Chassis
 	local speed = chassis.AssemblyLinearVelocity:Dot(chassis.CFrame.LookVector)
+	if #car.Floats > 0 then
+		showWake(chassis, speed)
+		return
+	end
 	local steer = if vehicle == driven
 		then VehiclePhysics.getSteerAngle(car.Handling, speed, vehicle.Steer)
 		else guessSteer(car, speed)
@@ -143,6 +157,8 @@ local function update(deltaTime: number)
 			and (camera.CFrame.Position - chassis.Position).Magnitude < WHEEL_VIEW_DISTANCE
 		if isNear and not chassis.Anchored then
 			turnWheels(shown, deltaTime)
+		elseif #shown.Car.Floats > 0 then
+			showWake(chassis, 0)
 		end
 	end
 end

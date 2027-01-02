@@ -97,6 +97,7 @@ local function addSettingsApp()
 				local option = SettingsClientService:Get(setting.Name)
 				local button = Panel.createButton(option, UDim2.fromOffset(160, 44), row)
 				button.Name = setting.Name
+				button.BackgroundColor3 = Panel.TileColor
 				button.Position = UDim2.new(1, -160, 0, 2)
 				button.Activated:Connect(function()
 					SettingsClientService:Cycle(setting.Name)

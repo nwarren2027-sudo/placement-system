@@ -11,6 +11,8 @@ const TextChatService = game:GetService("TextChatService")
 const DataServerService = require("../SystemPackage/DataServerService")
 
 const REFRESH_SECONDS = 0.5
+-- The full save covers too much of the screen to show all the time.
+const OPEN_ATTRIBUTE = "DevSaveOpen"
 
 local Module = {}
 
@@ -49,13 +51,18 @@ local function setValue(player: Player, words: { string })
 	end
 end
 
+local function toggleSave(player: Player)
+	player:SetAttribute(OPEN_ATTRIBUTE, not player:GetAttribute(OPEN_ATTRIBUTE))
+end
+
 local function showSaveAsync(player: Player)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "DevSaveView"
 	gui.ResetOnSpawn = false
 	local label = Instance.new("TextLabel")
+	-- Between the minimap and the health bars.
 	label.AnchorPoint = Vector2.new(0, 1)
-	label.Position = UDim2.new(0, 8, 1, -8)
+	label.Position = UDim2.new(0, 8, 1, -110)
 	label.Size = UDim2.fromOffset(330, 0)
 	label.AutomaticSize = Enum.AutomaticSize.Y
 	label.BackgroundTransparency = 0.35
@@ -73,7 +80,8 @@ local function showSaveAsync(player: Player)
 			then "saved to Roblox"
 			else "NOT kept after Stop (Studio API access is off)"
 		local lines = {}
-		for name, section in data or {} do
+		local isOpen = player:GetAttribute(OPEN_ATTRIBUTE)
+		for name, section in if isOpen and data then data else {} do
 			if name == "Currency" then
 				section = { Cash = section.Cash, Bank = section.Bank }
 			end
@@ -83,7 +91,7 @@ local function showSaveAsync(player: Player)
 			end
 		end
 		table.sort(lines)
-		table.insert(lines, 1, `Studio test save, {storage}. Chat: /set Currency.Cash 500`)
+		table.insert(lines, 1, `Studio test save, {storage}. Chat: /save, /set Currency.Cash 500`)
 		label.Text = table.concat(lines, "\n")
 		task.wait(REFRESH_SECONDS)
 	end
@@ -94,6 +102,7 @@ function Module:Init()
 		return
 	end
 	addCommand("/set", setValue)
+	addCommand("/save", toggleSave)
 	DataServerService:ObserveLoaded(showSaveAsync)
 end
 

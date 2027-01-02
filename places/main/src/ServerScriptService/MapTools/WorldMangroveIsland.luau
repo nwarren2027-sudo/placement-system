@@ -328,6 +328,7 @@ function Module.buildAsync(field: Field, paths: { Path }, parent: Instance)
 		Boats = {
 			{ At = 88, Side = 1, Prop = "Speedboat", Beam = 10, Length = 25 },
 			{ At = 88, Side = -1, Beam = 14, Length = 44, Class = "Medium" },
+			{ At = 58, Side = 1, Beam = 10, Length = 26 },
 		},
 	}, parent, WorldHarbor.getSpawns(parent, "MNG"))
 	task.wait()

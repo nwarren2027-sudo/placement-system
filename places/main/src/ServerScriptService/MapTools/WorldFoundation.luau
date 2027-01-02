@@ -19,6 +19,7 @@ const WorldSkyline = require("./WorldSkyline")
 const WorldSouthside = require("./WorldSouthside")
 const WorldStreetscape = require("./WorldStreetscape")
 const WorldSuburbs = require("./WorldSuburbs")
+const WorldStyle = require("./WorldStyle")
 const WorldTerrain = require("./WorldTerrain")
 const WorldTuning = require("./WorldTuning")
 
@@ -448,7 +449,7 @@ local function styleTerrain()
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(104, 146, 66))
 	terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(74, 118, 56))
 	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(232, 214, 172))
-	terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(168, 163, 154))
+	terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(222, 184, 172))
 	terrain.WaterColor = Color3.fromRGB(22, 128, 150)
 	terrain.WaterTransparency = 0.45
 	terrain.WaterReflectance = 0.6
@@ -514,6 +515,7 @@ function Module.buildAsync(): Folder
 	WorldInteriors.buildAsync(root)
 	WorldLighting.buildAsync(root)
 	WorldSkyline.buildAsync(root)
+	WorldStyle.buildAsync(root)
 	WorldTuning.buildAsync(root, transport)
 	WorldInteractables.mark(root)
 	return root

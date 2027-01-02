@@ -51,7 +51,7 @@ local function createDetail(root: Instance): (modelId: string, price: number) ->
 		local track = Panel.create("Frame", {
 			Position = UDim2.fromOffset(DETAIL_X + 114, y + 6),
 			Size = UDim2.fromOffset(DETAIL_WIDTH - 114, 10),
-			BackgroundColor3 = Panel.TileColor,
+			BackgroundColor3 = Panel.BorderColor,
 		}, root)
 		Panel.create("UICorner", {}, track)
 		bars[index] = Panel.create("Frame", { BackgroundColor3 = Panel.AccentColor }, track)
@@ -98,9 +98,11 @@ local function buildAsync()
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.fromOffset(LIST_WIDTH, 44),
 		TextSize = 20,
+		Font = Panel.BoldFont,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, root)
 	local balanceLabel = Panel.createLabel({
+		RichText = true,
 		Position = UDim2.fromOffset(DETAIL_X, 8),
 		Size = UDim2.fromOffset(DETAIL_WIDTH - 60, 44),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -118,7 +120,10 @@ local function buildAsync()
 
 	CurrencyClientService:ObserveChanged(function()
 		local account = CurrencyClientService:GetAccount()
-		balanceLabel.Text = `Cash {formatMoney(account.Cash)}      Bank {formatMoney(account.Bank)}`
+		balanceLabel.Text =
+			`Cash {Panel.tint(formatMoney(account.Cash), Panel.MoneyColor)}      Bank {formatMoney(
+				account.Bank
+			)}`
 	end)
 	GarageClientService:SetOpener("Dealer", function(visit)
 		title.Text = visit.Name
@@ -131,7 +136,7 @@ local function buildAsync()
 		local function choose(modelId: string)
 			for id, button in buttons do
 				button.BackgroundColor3 = if id == modelId
-					then Panel.AccentColor
+					then Panel.SelectedColor
 					else Panel.TileColor
 			end
 			showDetail(modelId, visit.Prices[modelId])
@@ -150,6 +155,7 @@ local function buildAsync()
 					Position = UDim2.fromOffset(10, 0),
 					Size = UDim2.new(1, -20, 1, 0),
 					TextXAlignment = (Enum.TextXAlignment :: any)[side],
+					TextColor3 = if side == "Left" then Panel.TextColor else Panel.MoneyColor,
 				}, button)
 			end
 			button.Activated:Connect(function()

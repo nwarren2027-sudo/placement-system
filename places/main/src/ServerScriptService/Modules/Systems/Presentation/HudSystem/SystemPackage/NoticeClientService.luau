@@ -67,12 +67,23 @@ function Module:Show(text: string)
 		LayoutOrder = #recent + os.time(),
 	}, stack :: Frame)
 	Panel.create("UISizeConstraint", { MaxSize = Vector2.new(420, math.huge) }, label)
-	Panel.create("UICorner", {}, label)
+	Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, label)
+	Panel.create("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = Panel.BorderColor,
+	}, label)
 	Panel.create("UIPadding", {
 		PaddingTop = UDim.new(0, 8),
 		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 14),
+		PaddingLeft = UDim.new(0, 18),
 		PaddingRight = UDim.new(0, 14),
+	}, label)
+	-- Back over the padding, to the label's left edge.
+	Panel.create("Frame", {
+		Position = UDim2.fromOffset(-18, -8),
+		Size = UDim2.new(0, 5, 1, 16),
+		BackgroundColor3 = Panel.AccentColor,
+		BorderSizePixel = 0,
 	}, label)
 	table.insert(shown, { Label = label, EndsAt = os.clock() + seconds })
 end

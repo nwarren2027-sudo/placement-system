@@ -17,7 +17,6 @@ const PhoneClientService = require(
 )
 
 const PANEL_SIZE = Vector2.new(620, 364)
-const WHITE = Color3.new(1, 1, 1)
 -- Keep below the server's GIVE_DISTANCE, so a name that is offered can be given to.
 const GIVE_DISTANCE = 10
 const WATCH_SECONDS = 0.3
@@ -78,6 +77,7 @@ local function buildAsync()
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, details)
 	local nameLabel = Panel.createLabel({
+		Font = Panel.BoldFont,
 		Size = UDim2.new(1, 0, 0, 22),
 		TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -94,6 +94,7 @@ local function buildAsync()
 	local equipButton = Panel.createButton("", rowSize, details)
 	local giveButton = Panel.createButton("", rowSize, details)
 	local dropButton = Panel.createButton("Drop", rowSize, details)
+	dropButton.BackgroundColor3 = Panel.DangerColor
 
 	local function getShownItems(): { [string]: number? }
 		local inventory = InventoryClientService:GetInventory()
@@ -119,14 +120,7 @@ local function buildAsync()
 			local isSelected = id == selectedId
 			local tile = Panel.createButton("", UDim2.new(), grid)
 			tile.Name = item.Name
-			tile.BackgroundColor3 = Panel.TileColor
-			if isSelected then
-				Panel.create("UIStroke", {
-					Color = WHITE,
-					Thickness = 2,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				}, tile)
-			end
+			tile.BackgroundColor3 = if isSelected then Panel.SelectedColor else Panel.TileColor
 			ItemModels.createView(id, UDim2.new(1, 0, 1, -18), tile)
 			Panel.createLabel({
 				Text = item.Name,
@@ -150,6 +144,7 @@ local function buildAsync()
 					Position = UDim2.fromOffset(4, 3),
 					BackgroundTransparency = 0,
 					BackgroundColor3 = Panel.AccentColor,
+					TextColor3 = Panel.PanelColor,
 					TextSize = 13,
 				}, tile)
 			end

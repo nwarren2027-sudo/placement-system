@@ -23,9 +23,11 @@ local function buildAsync()
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.new(1, -80, 0, 28),
 		TextSize = 20,
+		Font = Panel.BoldFont,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, panel.Root)
 	local balanceLabel = Panel.createLabel({
+		RichText = true,
 		Position = UDim2.fromOffset(16, 34),
 		Size = UDim2.new(1, -80, 0, 20),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -45,13 +47,11 @@ local function buildAsync()
 		if not item then
 			return nil
 		end
-		local row = Panel.create("Frame", {
+		local row = Panel.createCard({
 			Size = UDim2.new(1, -10, 0, 66),
 			-- Cheapest first.
 			LayoutOrder = price,
-			BackgroundColor3 = Panel.TileColor,
 		}, list)
-		Panel.create("UICorner", {}, row)
 		ItemModels.createView(id, UDim2.fromOffset(62, 62), row)
 		Panel.createLabel({
 			Text = item.Name,
@@ -64,7 +64,8 @@ local function buildAsync()
 			Text = item.Description,
 			Position = UDim2.fromOffset(74, 28),
 			Size = UDim2.new(1, -190, 0, 32),
-			TextSize = 13,
+			TextSize = 14,
+			TextColor3 = Panel.MutedColor,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextYAlignment = Enum.TextYAlignment.Top,
 		}, row)
@@ -80,7 +81,10 @@ local function buildAsync()
 
 	CurrencyClientService:ObserveChanged(function()
 		local account = CurrencyClientService:GetAccount()
-		balanceLabel.Text = `Cash {formatMoney(account.Cash)}      Bank {formatMoney(account.Bank)}`
+		balanceLabel.Text =
+			`Cash {Panel.tint(formatMoney(account.Cash), Panel.MoneyColor)}      Bank {formatMoney(
+				account.Bank
+			)}`
 	end)
 	ShopClientService:ObserveOpened(function(name, prices, position, distance)
 		title.Text = name

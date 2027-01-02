@@ -11,8 +11,6 @@ type Tab = "Deposit" | "Withdraw" | "Send"
 const PANEL_SIZE = Vector2.new(560, 364)
 const TABS: { Tab } = { "Deposit", "Withdraw", "Send" }
 const QUICK_AMOUNTS = { 50, 250, 1000 }
-const IN_COLOR = Color3.fromRGB(130, 225, 150)
-const OUT_COLOR = Color3.fromRGB(255, 165, 150)
 
 local Module = {}
 
@@ -29,6 +27,7 @@ local function buildAsync()
 		tabButtons[name :: Tab] = button
 	end
 	local balanceLabel = Panel.createLabel({
+		RichText = true,
 		Position = UDim2.fromOffset(12, 58),
 		Size = UDim2.new(1, -24, 0, 30),
 		TextSize = 18,
@@ -39,14 +38,19 @@ local function buildAsync()
 		Position = UDim2.fromOffset(12, 94),
 		Size = UDim2.fromOffset(250, 48),
 		BackgroundColor3 = Panel.TileColor,
-		TextColor3 = Color3.new(1, 1, 1),
+		TextColor3 = Panel.TextColor,
+		PlaceholderColor3 = Panel.MutedColor,
 		PlaceholderText = "Amount",
 		Text = "",
 		TextSize = 20,
-		Font = Enum.Font.GothamMedium,
+		Font = Panel.BoldFont,
 		ClearTextOnFocus = true,
 	}, root)
 	Panel.create("UICorner", {}, amountBox)
+	Panel.create("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = Panel.BorderColor,
+	}, amountBox)
 	local confirmButton = Panel.createButton("", UDim2.fromOffset(250, 52), root)
 	confirmButton.Position = UDim2.fromOffset(12, 254)
 	local listTitle = Panel.createLabel({
@@ -97,7 +101,7 @@ local function buildAsync()
 				Text = `{sign}{formatMoney(entry.Amount)}`,
 				Size = UDim2.fromScale(0.35, 1),
 				Position = UDim2.fromScale(0.65, 0),
-				TextColor3 = if entry.Amount > 0 then IN_COLOR else OUT_COLOR,
+				TextColor3 = if entry.Amount > 0 then Panel.AccentColor else Panel.DangerColor,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			}, row)
 			amountLabel.Name = "Amount"
@@ -111,7 +115,9 @@ local function buildAsync()
 				continue
 			end
 			local row = Panel.createButton(player.DisplayName, UDim2.new(1, -10, 0, 44), list)
-			row.BackgroundColor3 = if player == receiver then Panel.AccentColor else Panel.TileColor
+			row.BackgroundColor3 = if player == receiver
+				then Panel.SelectedColor
+				else Panel.TileColor
 			row.Activated:Connect(function()
 				receiver = player
 				render()
@@ -127,7 +133,10 @@ local function buildAsync()
 			receiver = nil
 		end
 		local account = CurrencyClientService:GetAccount()
-		balanceLabel.Text = `Cash {formatMoney(account.Cash)}      Bank {formatMoney(account.Bank)}`
+		balanceLabel.Text =
+			`Cash {Panel.tint(formatMoney(account.Cash), Panel.MoneyColor)}      Bank {formatMoney(
+				account.Bank
+			)}`
 		for name, button in tabButtons do
 			button.BackgroundColor3 = if name == tab then Panel.AccentColor else Panel.TileColor
 		end

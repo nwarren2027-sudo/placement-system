@@ -53,7 +53,9 @@ local function addPrompt(target: Instance)
 	local attachment = Instance.new("Attachment")
 	attachment.Name = PROMPT_NAME
 	attachment.Parent = holder
-	attachment.WorldPosition = target:GetPivot().Position
+	-- Most models pivot at their base, where a prompt would be hidden by the player's own legs.
+	local lift = if target:IsA("Model") then math.min(target:GetExtentsSize().Y / 2, 3) else 0
+	attachment.WorldPosition = target:GetPivot().Position + Vector3.yAxis * lift
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
 	prompt.ActionText = definition.ActionText
@@ -62,6 +64,8 @@ local function addPrompt(target: Instance)
 	prompt.MaxActivationDistance = definition.MaxDistance
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 	prompt.RequiresLineOfSight = false
+	-- The client draws these itself.
+	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.Parent = attachment
 	prompt.Triggered:Connect(function(player)
 		local _, message = Module:TryUse(player, target)

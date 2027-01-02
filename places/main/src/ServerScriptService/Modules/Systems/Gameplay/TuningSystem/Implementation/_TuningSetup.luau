@@ -14,13 +14,21 @@ const InteractionServerService = require(
 )
 const TuningCatalog = require("./TuningCatalog")
 const TuningServerService = require("../SystemPackage/TuningServerService")
+const VehicleCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/VehicleSystem/Implementation/VehicleCatalog"
+)
 
 local Module = {}
 
 function Module:Init()
 	TuningServerService:Configure({
 		GetCarOut = function(player)
-			return GarageServerService:GetCarOut(player)
+			local car, model = GarageServerService:GetCarOut(player)
+			-- Boats can't be worked on, so they don't wear out either.
+			if car and VehicleCatalog.Vehicles[car.Model].Hull then
+				return nil, nil
+			end
+			return car, model
 		end,
 		GetPlayersWithCarOut = function()
 			return GarageServerService:GetPlayersWithCarOut()

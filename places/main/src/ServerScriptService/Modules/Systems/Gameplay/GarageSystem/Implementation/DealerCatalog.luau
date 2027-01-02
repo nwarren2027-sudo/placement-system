@@ -14,11 +14,19 @@ const BAYLINE: Prices = {
 	Sports = 220000,
 }
 
+const BLUEWATER: Prices = {
+	JetSki = 9000,
+	Speedboat = 38000,
+	MotorYacht = 240000,
+	LuxuryYacht = 950000,
+}
+
 local Module = {}
 
 -- Prices by model, for each dealership on the map.
 Module.Dealers = {
 	["Bayline Motors"] = BAYLINE,
+	["Bluewater Boats"] = BLUEWATER,
 } :: { [string]: Prices? }
 
 -- What a car costs new, which sets what work on it costs.

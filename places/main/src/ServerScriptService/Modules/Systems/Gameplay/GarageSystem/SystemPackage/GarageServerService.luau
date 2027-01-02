@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	The cars players own. Each is a saved record; at most one per player is out in the
+	The cars and boats players own. Each is a saved record; at most one per player is out in the
 	world at a time, as a model with its owner and lock on it.
 ]]
 
@@ -17,6 +17,7 @@ export type Car = { Model: string, [string]: any }
 export type Owned = { [string]: Car? }
 export type Dealer = { Name: string, Prices: { [string]: number? } }
 export type Role = "Driver" | "Passenger"
+export type Home = "Garage" | "Dock"
 export type Config = {
 	-- The player's saved cars by id, or nil while they can't be changed.
 	GetOwned: (player: Player) -> Owned?,
@@ -29,8 +30,10 @@ export type Config = {
 		deliver: () -> (boolean, string?)
 	) -> (boolean, string?),
 	GetName: (modelId: string) -> string,
-	-- A free spot by the dealer or garage at this position, or nil when there is none.
-	FindSpot: (near: Vector3) -> CFrame?,
+	-- A free spot for a model by the dealer or garage at this position, or why there is none.
+	FindSpot: (near: Vector3, modelId: string) -> (CFrame?, string?),
+	-- Where a model is kept.
+	GetHome: (modelId: string) -> Home,
 	Spawn: (player: Player, car: Car, frame: CFrame) -> Model?,
 	-- Takes a car away, letting out whoever is in it.
 	Remove: (model: Model) -> (),
@@ -38,7 +41,7 @@ export type Config = {
 	IsLost: (model: Model) -> boolean,
 	Notify: (player: Player, message: string) -> (),
 }
-type Visit = { Dealer: Dealer?, Position: Vector3 }
+type Visit = { Dealer: Dealer?, Home: Home?, Position: Vector3 }
 type CarOut = { Id: string, Model: Model }
 
 const OWNER_ATTRIBUTE = "OwnerId"
@@ -46,6 +49,7 @@ const LOCKED_ATTRIBUTE = "IsLocked"
 const VISIT_DISTANCE = 16
 const KEY_DISTANCE = 100
 const CHECK_SECONDS = 2
+const TOO_FAR = "You're too far away."
 
 local Module = {}
 
@@ -61,6 +65,10 @@ local function getConfig(): Config
 		error("GarageServerService:Configure must be called first")
 	end
 	return config
+end
+
+local function getHomeName(modelId: string): string
+	return string.lower(getConfig().GetHome(modelId))
 end
 
 --[[
@@ -85,7 +93,7 @@ local function openVisit(player: Player, name: string, visit: Visit)
 	visits[player] = visit
 	GarageNetwork.Opened:FireClient(
 		player,
-		if visit.Dealer then "Dealer" else "Garage",
+		if visit.Dealer then "Dealer" else visit.Home,
 		name,
 		visit.Position,
 		VISIT_DISTANCE,
@@ -98,9 +106,9 @@ function Module:OpenDealer(player: Player, dealer: Dealer, position: Vector3)
 	openVisit(player, dealer.Name, { Dealer = dealer, Position = position })
 end
 
--- Lets the player bring out and store cars while they stay near this position.
-function Module:OpenGarage(player: Player, position: Vector3)
-	openVisit(player, "Garage", { Position = position })
+-- Lets the player bring out and store cars or boats while they stay near this position.
+function Module:OpenGarage(player: Player, home: Home, position: Vector3)
+	openVisit(player, home, { Home = home, Position = position })
 end
 
 -- The dealer or garage the player is at right now.
@@ -144,12 +152,12 @@ local function bringOut(player: Player, carId: string, near: Vector3): (boolean,
 	if not car then
 		return false, nil
 	end
-	local frame = settings.FindSpot(near)
+	local frame, problem = settings.FindSpot(near, car.Model)
 	if not frame then
-		return false, "There's no free parking space here."
+		return false, problem
 	end
 	if not place(player, carId, car, frame, true) then
-		return false, "That car isn't available right now."
+		return false, "That isn't available right now."
 	end
 	return true, nil
 end
@@ -213,17 +221,20 @@ function Module:Buy(player: Player, modelId: string): (boolean, string?)
 	local isOutside = bringOut(player, carId, visit.Position)
 	Module:Refresh(player)
 	local name = settings.GetName(modelId)
+	if isOutside then
+		Module:Locate(player)
+	end
 	return true,
 		if isOutside
-			then `The {name} is yours! It's parked outside.`
-			else `The {name} is yours! Pick it up at any garage.`
+			then `The {name} is yours! It's marked on your map.`
+			else `The {name} is yours! Pick it up at any {getHomeName(modelId)}.`
 end
 
 -- Brings one of the player's cars to the garage they are at, from storage or wherever it is.
 function Module:Retrieve(player: Player, carId: string): (boolean, string?)
 	local visit = getVisit(player)
 	if not visit or visit.Dealer then
-		return false, "You're too far from the garage."
+		return false, TOO_FAR
 	end
 	return bringOut(player, carId, visit.Position)
 end
@@ -232,7 +243,7 @@ end
 function Module:Store(player: Player): (boolean, string?)
 	local visit = getVisit(player)
 	if not visit or visit.Dealer then
-		return false, "You're too far from the garage."
+		return false, TOO_FAR
 	end
 	if not carsOut[player] then
 		return false, nil
@@ -242,19 +253,27 @@ function Module:Store(player: Player): (boolean, string?)
 	return true, nil
 end
 
+-- Tells the player where the car they have out is.
+function Module:Locate(player: Player)
+	local out = carsOut[player]
+	if out then
+		GarageNetwork.Located:FireClient(player, out.Model:GetPivot().Position)
+	end
+end
+
 -- Locks or unlocks the car the player has out, from nearby.
 function Module:ToggleLock(player: Player): (boolean, string?)
 	local out = carsOut[player]
 	if not out then
-		return false, "You don't have a car out."
+		return false, "Nothing of yours is out."
 	end
 	if not Reach.isNear(player, out.Model:GetPivot().Position, KEY_DISTANCE) then
-		return false, "You're too far from your car."
+		return false, TOO_FAR
 	end
 	local isLocked = out.Model:GetAttribute(LOCKED_ATTRIBUTE) ~= true
 	out.Model:SetAttribute(LOCKED_ATTRIBUTE, isLocked)
 	Module:Refresh(player)
-	return true, if isLocked then "Car locked." else "Car unlocked. Others can ride with you."
+	return true, if isLocked then "Locked." else "Unlocked. Others can ride with you."
 end
 
 -- How this player may get into a car someone owns, or nil when it is locked to them.
@@ -279,10 +298,7 @@ function Module:HandleRequest(player: Player, action: unknown, target: unknown)
 	elseif action == "Store" then
 		_, message = Module:Store(player)
 	elseif action == "Locate" then
-		local out = carsOut[player]
-		if out then
-			GarageNetwork.Located:FireClient(player, out.Model:GetPivot().Position)
-		end
+		Module:Locate(player)
 	elseif action == "Buy" and typeof(target) == "string" then
 		_, message = Module:Buy(player, target)
 	elseif action == "Retrieve" and typeof(target) == "string" then
@@ -297,9 +313,11 @@ end
 function Module:RecoverLost()
 	for player, out in carsOut :: { [Player]: CarOut } do
 		if getConfig().IsLost(out.Model) then
+			local car = Module:GetCarOut(player)
+			local home = if car then getHomeName(car.Model) else "garage"
 			putAway(player)
 			Module:Refresh(player)
-			getConfig().Notify(player, "Your car was towed. Pick it up at any garage.")
+			getConfig().Notify(player, `{out.Model.Name} towed. Pick it up at any {home}.`)
 		end
 	end
 end

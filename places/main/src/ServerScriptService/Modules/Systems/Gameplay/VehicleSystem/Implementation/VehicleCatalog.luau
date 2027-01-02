@@ -1,10 +1,13 @@
 --!strict
 
--- Speeds are in studs per second, which is close to km/h.
+-- Speeds are in studs per second, which is close to km/h. Boats have a Hull.
 local Module = {}
 
 -- The car whose wheels go on those that have none of their own.
 Module.DefaultWheels = "Sports"
+
+-- How far from the middle of a boat someone can board it.
+Module.BoardDistance = 22
 
 -- Model is the name in MapTools.Props.
 Module.Vehicles = {
@@ -214,6 +217,103 @@ Module.Vehicles = {
 		FloorHeight = 1,
 		WindowHeight = 3.2,
 		Cabin = NumberRange.new(-1, 4),
+	},
+	JetSki = {
+		Model = "JetSki",
+		Name = "Jet Ski",
+		Handling = {
+			Mass = 60,
+			TopSpeed = 120,
+			ReverseSpeed = 15,
+			Acceleration = 45,
+			Braking = 35,
+			Grip = 0.9,
+			SteerAngle = 85,
+			Drive = "All",
+			Sag = 0.6,
+			IsBoat = true,
+		},
+		Seats = { Vector3.new(0, 1.4, 1.1), Vector3.new(0, 1.6, 3) },
+		FloorHeight = 0.15,
+		WindowHeight = 1.4,
+		Hull = Vector3.new(4.2, 3, 10),
+	},
+	Speedboat = {
+		Model = "Speedboat",
+		Name = "Speedboat",
+		Handling = {
+			Mass = 220,
+			TopSpeed = 140,
+			ReverseSpeed = 20,
+			Acceleration = 40,
+			Braking = 30,
+			Grip = 0.75,
+			SteerAngle = 60,
+			Drive = "All",
+			Sag = 0.8,
+			IsBoat = true,
+		},
+		Seats = {
+			Vector3.new(1.4, 1.9, 1.4),
+			Vector3.new(-1.4, 1.9, 1.4),
+			Vector3.new(1.4, 1.9, 6.4),
+			Vector3.new(-1.4, 1.9, 6.4),
+		},
+		FloorHeight = 0.15,
+		WindowHeight = 1.5,
+		Hull = Vector3.new(8.2, 4, 24),
+	},
+	MotorYacht = {
+		Model = "MotorYacht",
+		Name = "Motor Yacht",
+		Handling = {
+			Mass = 900,
+			TopSpeed = 90,
+			ReverseSpeed = 15,
+			Acceleration = 18,
+			Braking = 16,
+			Grip = 0.6,
+			SteerAngle = 38,
+			Drive = "All",
+			Sag = 1.2,
+			IsBoat = true,
+		},
+		Seats = {
+			Vector3.new(-1.6, 7, 1.9),
+			Vector3.new(1.6, 7, 1.9),
+			Vector3.new(-2, 3, -9),
+			Vector3.new(2, 3, -9),
+		},
+		FloorHeight = 0.15,
+		WindowHeight = 3.4,
+		Cabin = NumberRange.new(-8, 8),
+		Hull = Vector3.new(11.4, 6, 38),
+	},
+	LuxuryYacht = {
+		Model = "LuxuryYacht",
+		Name = "Luxury Yacht",
+		Handling = {
+			Mass = 3000,
+			TopSpeed = 75,
+			ReverseSpeed = 12,
+			Acceleration = 12,
+			Braking = 12,
+			Grip = 0.5,
+			SteerAngle = 26,
+			Drive = "All",
+			Sag = 1.6,
+			IsBoat = true,
+		},
+		Seats = {
+			Vector3.new(-2, 12, -0.6),
+			Vector3.new(2, 12, -0.6),
+			Vector3.new(-3, 5.2, -20),
+			Vector3.new(3, 5.2, -20),
+		},
+		FloorHeight = 0.15,
+		WindowHeight = 4.6,
+		Cabin = NumberRange.new(-12, 18),
+		Hull = Vector3.new(19, 11, 72),
 	},
 } :: { [string]: any }
 

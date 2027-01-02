@@ -17,9 +17,6 @@ const SettingsClientService = require(
 )
 const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatMoney")
 
-const HEALTH_COLOR = Color3.fromRGB(46, 150, 84)
-const LOW_COLOR = Color3.fromRGB(200, 60, 50)
-const STAMINA_COLOR = Color3.fromRGB(38, 110, 190)
 const LOW_HEALTH = 0.3
 const UPDATE_SECONDS = 1 / 20
 const SIZES = { Small = 0.85, Normal = 1, Large = 1.25 } :: { [string]: number? }
@@ -28,33 +25,58 @@ local Module = {}
 
 type SetBar = (fraction: number, text: string, color: Color3) -> ()
 
-local function createBar(icon: string, order: number, parent: Instance): SetBar
-	local back = Panel.create("Frame", {
-		Size = UDim2.fromOffset(112, 20),
-		Position = UDim2.fromOffset(order * 120, 0),
-		BackgroundColor3 = Panel.PanelColor,
-		BackgroundTransparency = 0.25,
-	}, parent)
-	Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, back)
-	local fill = Panel.create("Frame", { Size = UDim2.fromScale(1, 1) }, back)
-	Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, fill)
-	local label = Panel.createLabel({
-		Size = UDim2.fromScale(1, 1),
+local function createBar(icon: string, row: number, parent: Instance): SetBar
+	local y = 8 + row * 22
+	Panel.createLabel({
+		Text = icon,
+		Position = UDim2.fromOffset(6, y),
+		Size = UDim2.fromOffset(20, 18),
 		TextSize = 14,
-		TextStrokeTransparency = 0.5,
-	}, back)
+		TextWrapped = false,
+	}, parent)
+	local label = Panel.createLabel({
+		Position = UDim2.fromOffset(28, y),
+		Size = UDim2.fromOffset(36, 18),
+		TextWrapped = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Panel.BoldFont,
+	}, parent)
+	local back = Panel.create("Frame", {
+		Position = UDim2.fromOffset(68, y + 4),
+		Size = UDim2.new(1, -78, 0, 10),
+		BackgroundColor3 = Panel.BorderColor,
+	}, parent)
+	Panel.create("UICorner", { CornerRadius = UDim.new(0, 3) }, back)
+	local fill = Panel.create("Frame", { Size = UDim2.fromScale(1, 1) }, back)
+	Panel.create("UICorner", { CornerRadius = UDim.new(0, 3) }, fill)
 	return function(fraction, text, color)
 		fill.Size = UDim2.fromScale(fraction, 1)
 		-- A sliver would show as a stray dot, because its corners are rounded.
 		fill.Visible = fraction > 0.02
 		fill.BackgroundColor3 = color
-		label.Text = `{icon} {text}`
+		label.Text = text
+		label.TextColor3 = if color == Panel.DangerColor then color else Panel.TextColor
 	end
 end
 
+-- A dark box, as everything on the HUD sits in.
+local function addBacking(frame: Frame)
+	frame.BackgroundColor3 = Panel.PanelColor
+	frame.BackgroundTransparency = 0.12
+	Panel.create("UICorner", {}, frame)
+	Panel.create("UIStroke", { Color = Panel.BorderColor }, frame)
+end
+
 local function showVitalsAsync()
-	local cluster =
-		HudClientService:CreateCluster("Vitals", Vector2.new(0.5, 1), Vector2.new(232, 20))
+	local cluster = HudClientService:CreateCluster(
+		"Vitals",
+		Vector2.new(0, 1),
+		Vector2.new(168, 54),
+		nil,
+		-- Under the minimap and its area name.
+		{ Corner = Vector2.zero, Offset = Vector2.new(0, 150) }
+	)
+	addBacking(cluster)
 	local setHealth = createBar("❤", 0, cluster)
 	local setStamina = createBar("⚡", 1, cluster)
 	while true do
@@ -66,42 +88,46 @@ local function showVitalsAsync()
 			math.min(fraction, 1),
 			-- Rounded up, so that 0 only ever means dead.
 			tostring(math.ceil(health)),
-			if fraction <= LOW_HEALTH then LOW_COLOR else HEALTH_COLOR
+			if fraction <= LOW_HEALTH then Panel.DangerColor else Panel.AccentColor
 		)
 		local stamina, isExhausted = MovementClientService:GetStamina()
 		setStamina(
 			stamina,
 			if isExhausted then "Tired" else tostring(math.round(stamina * 100)),
-			if isExhausted then LOW_COLOR else STAMINA_COLOR
+			if isExhausted then Panel.DangerColor else Panel.TextColor
 		)
 		task.wait(UPDATE_SECONDS)
 	end
 end
 
 local function showMoney()
-	-- Under the minimap and its area name.
-	local cluster = HudClientService:CreateCluster(
-		"Money",
-		Vector2.new(1, 0),
-		Vector2.new(134, 46),
-		Vector2.new(0, 156)
-	)
-	cluster.BackgroundColor3 = Panel.PanelColor
-	cluster.BackgroundTransparency = 0.25
-	Panel.create("UICorner", {}, cluster)
+	local cluster = HudClientService:CreateCluster("Money", Vector2.new(1, 0), Vector2.new(152, 66))
 	local labels = {}
-	for index = 0, 1 do
-		labels[index] = Panel.createLabel({
-			Size = UDim2.new(1, -16, 0, 20),
-			Position = UDim2.fromOffset(8, 3 + index * 20),
-			TextWrapped = false,
-			TextXAlignment = Enum.TextXAlignment.Left,
+	for index, icon in { "💵", "🏦" } do
+		local row = Panel.create("Frame", {
+			Size = UDim2.new(1, 0, 0, 31),
+			Position = UDim2.fromOffset(0, (index - 1) * 35),
 		}, cluster)
+		addBacking(row)
+		Panel.createLabel({
+			Text = icon,
+			Size = UDim2.fromOffset(34, 31),
+			TextSize = 17,
+		}, row)
+		labels[index] = Panel.createLabel({
+			Size = UDim2.new(1, -44, 1, 0),
+			Position = UDim2.fromOffset(34, 0),
+			TextSize = 18,
+			TextWrapped = false,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Font = Panel.BoldFont,
+		}, row)
 	end
+	labels[1].TextColor3 = Panel.MoneyColor
 	CurrencyClientService:ObserveChanged(function()
 		local account = CurrencyClientService:GetAccount()
-		labels[0].Text = `💵 {formatMoney(account.Cash)}`
-		labels[1].Text = `🏦 {formatMoney(account.Bank)}`
+		labels[1].Text = formatMoney(account.Cash)
+		labels[2].Text = formatMoney(account.Bank)
 	end)
 end
 

@@ -30,7 +30,11 @@ const STOPPED_SPEED = 1.5
 const MAX_ROLL_SECONDS = 8
 -- Long enough that the driver's own device sees them seated before the car moves.
 const SIT_SECONDS = 0.25
+const BODY_SIZE = Vector3.new(2, 4, 2)
 const DOOR_GAP = 2.2
+-- How far from a boat's side to look for a dock to step onto, and how high it can be.
+const DOCK_REACH = 9
+const DOCK_HEIGHT = 9
 -- Characters are larger than the cars are made for, so riders shrink to fit under the roof.
 -- shortcut: one size for everyone, so a tall hat can still poke out; measure it if it matters.
 const RIDER_SCALE = 0.7
@@ -53,6 +57,41 @@ local function getOccupant(seat: Seat): Player?
 	return if humanoid then Players:GetPlayerFromCharacter(humanoid.Parent) else nil
 end
 
+-- The closest dry place beside a boat to stand on, or nil out at sea.
+local function findDock(
+	vehicle: Vehicle,
+	frame: CFrame,
+	place: Vector3,
+	overlap: OverlapParams
+): Vector3?
+	local chassis = vehicle.Car.Chassis
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = overlap.FilterDescendantsInstances
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	local best, bestDistance = nil :: Vector3?, math.huge
+	for _, side in { -1, 1 } do
+		for _, along in { place.Z, -chassis.Size.Z / 3, 0, chassis.Size.Z / 3 } do
+			for gap = 1.5, DOCK_REACH, 1.5 do
+				local spot = Vector3.new(side * (chassis.Size.X / 2 + gap), 0, along)
+				local above = frame:PointToWorldSpace(spot) * Vector3.new(1, 0, 1)
+					+ Vector3.yAxis * DOCK_HEIGHT
+				-- Nothing lower than a stud above the water counts as dry.
+				local hit = workspace:Raycast(above, -Vector3.yAxis * (DOCK_HEIGHT - 1), params)
+				local distance = (spot - place).Magnitude
+				if not hit or hit.Normal.Y < 0.7 or distance >= bestDistance then
+					continue
+				end
+				local stand = hit.Position + Vector3.yAxis * 3.1
+				if #workspace:GetPartBoundsInBox(CFrame.new(stand), BODY_SIZE, overlap) == 0 then
+					best, bestDistance = stand, distance
+				end
+			end
+		end
+	end
+	return best
+end
+
 -- Puts a player who got out beside the car, on the first side with room.
 local function placeBeside(vehicle: Vehicle, seat: BasePart, character: Model)
 	local chassis = vehicle.Car.Chassis
@@ -63,6 +102,11 @@ local function placeBeside(vehicle: Vehicle, seat: BasePart, character: Model)
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { vehicle.Car.Model, character }
 	params.RespectCanCollide = true
+	local dock = if #vehicle.Car.Floats > 0 then findDock(vehicle, frame, place, params) else nil
+	if dock then
+		character:PivotTo(CFrame.new(dock) * frame.Rotation)
+		return
+	end
 	local spots = {
 		Vector3.new(near * reach, 2.5, place.Z),
 		Vector3.new(-near * reach, 2.5, place.Z),
@@ -71,11 +115,7 @@ local function placeBeside(vehicle: Vehicle, seat: BasePart, character: Model)
 	}
 	for index, spot in spots do
 		local position = frame:PointToWorldSpace(spot)
-		local isFree = #workspace:GetPartBoundsInBox(
-			CFrame.new(position),
-			Vector3.new(2, 4, 2),
-			params
-		) == 0
+		local isFree = #workspace:GetPartBoundsInBox(CFrame.new(position), BODY_SIZE, params) == 0
 		if isFree or index == #spots then
 			character:PivotTo(CFrame.new(position) * frame.Rotation)
 			return
@@ -256,9 +296,8 @@ local function stopUnattended(deltaTime: number)
 		if chassis.Anchored or vehicle.DriverSeat.Occupant then
 			continue
 		end
-		local grounded = VehiclePhysics.step(vehicle.Car, PARKING, vehicle.Params, deltaTime)
-		local isStopped = grounded == #vehicle.Car.Wheels
-			and chassis.AssemblyLinearVelocity.Magnitude < STOPPED_SPEED
+		local isDown = VehiclePhysics.step(vehicle.Car, PARKING, vehicle.Params, deltaTime)
+		local isStopped = isDown and chassis.AssemblyLinearVelocity.Magnitude < STOPPED_SPEED
 		local seconds = os.clock() - vehicle.RollingSince
 		if (isStopped and seconds > 0.5) or seconds > MAX_ROLL_SECONDS then
 			chassis.Anchored = true

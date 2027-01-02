@@ -14,25 +14,48 @@ const UPDATE_SECONDS = 1 / 15
 local Module = {}
 
 local function showSpeedAsync()
-	-- Just above the health and stamina bars.
 	local cluster = HudClientService:CreateCluster(
 		"Speed",
-		Vector2.new(0.5, 1),
-		Vector2.new(170, 34),
-		Vector2.new(0, -26)
+		Vector2.new(1, 1),
+		Vector2.new(150, 58),
+		nil,
+		{ Corner = Vector2.new(0.5, 1), Offset = Vector2.zero }
 	)
 	cluster.BackgroundColor3 = Panel.PanelColor
-	cluster.BackgroundTransparency = 0.25
+	cluster.BackgroundTransparency = 0.12
 	Panel.create("UICorner", {}, cluster)
-	local label = Panel.createLabel({ Size = UDim2.fromScale(1, 1), TextSize = 20 }, cluster)
+	Panel.create("UIStroke", { Color = Panel.AccentColor, Thickness = 1.5 }, cluster)
+	local speedLabel = Panel.createLabel({
+		Position = UDim2.fromOffset(8, 4),
+		Size = UDim2.fromOffset(84, 36),
+		TextSize = 38,
+		TextWrapped = false,
+		Font = Panel.BoldFont,
+	}, cluster)
+	local unitLabel = Panel.createLabel({
+		Text = "MPH",
+		Position = UDim2.fromOffset(8, 38),
+		Size = UDim2.fromOffset(84, 16),
+		TextSize = 14,
+		TextColor3 = Panel.MutedColor,
+	}, cluster)
+	local conditionLabel = Panel.createLabel({
+		Position = UDim2.fromOffset(92, 8),
+		Size = UDim2.fromOffset(54, 42),
+		Font = Panel.BoldFont,
+	}, cluster)
 	while true do
 		local speed = VehicleClientService:GetSpeed()
 		cluster.Visible = speed ~= nil
 		if speed then
 			local model = VehicleClientService:GetModel()
 			local condition = model and model:GetAttribute("Condition")
-			local speedText = `{math.round(speed * MPH_PER_SPEED)} mph`
-			label.Text = if condition then `{speedText}   🔧 {condition}%` else speedText
+			speedLabel.Text = string.format("%03d", math.round(speed * MPH_PER_SPEED))
+			conditionLabel.Text = if condition then `🔧\n{condition}%` else ""
+			-- Boats don't wear, so the speed takes the whole box.
+			local width = if condition then 84 else 134
+			speedLabel.Size = UDim2.fromOffset(width, 36)
+			unitLabel.Size = UDim2.fromOffset(width, 16)
 		end
 		task.wait(UPDATE_SECONDS)
 	end

@@ -16,8 +16,10 @@ export type Definition = {
 	-- How high the body's floor and the bottom of its windows are.
 	FloorHeight: number,
 	WindowHeight: number,
-	-- Where the roof starts and ends, along Z.
-	Cabin: NumberRange,
+	-- Where the roof starts and ends, along Z. Open boats have none.
+	Cabin: NumberRange?,
+	-- A boat's width, height above the water, and length. Its pivot is on the waterline.
+	Hull: Vector3?,
 	-- For models whose wheels are part of the body: where to put turning ones over them.
 	WheelSpots: VehicleLook.WheelSpots?,
 }
@@ -40,6 +42,11 @@ local function createHidden(className: string, name: string, size: Vector3, pare
 	return part
 end
 
+-- What can be seen of a template, as opposed to the hidden parts this module adds.
+local function isBody(part: Instance): boolean
+	return part:IsA("MeshPart") or part:IsA("UnionOperation")
+end
+
 local function weld(part: BasePart, to: BasePart)
 	local joint = Instance.new("WeldConstraint")
 	joint.Part0 = to
@@ -49,9 +56,7 @@ end
 
 -- Springs, door linings, and other parts that can't be seen from outside.
 local function isUnseen(part: BasePart): boolean
-	return not part:IsA("MeshPart")
-		or part.Transparency >= 1
-		or string.find(part.Name, "_int$") ~= nil
+	return not isBody(part) or part.Transparency >= 1 or string.find(part.Name, "_int$") ~= nil
 end
 
 -- The size of a model centered on its pivot, which sits on the ground. GetExtentsSize
@@ -91,6 +96,30 @@ local function addGlow(model: Model, chassis: BasePart, color: Color3)
 	light.Brightness = 3
 	light.Range = 13
 	light.Parent = attachment
+end
+
+-- Foam behind the stern, which the client turns on with speed.
+local function addWake(chassis: BasePart)
+	local waterline = chassis.PivotOffset.Y + 0.3
+	for _, side in { -1, 1 } do
+		local attachment = Instance.new("Attachment")
+		attachment.Position =
+			Vector3.new(side * chassis.Size.X * 0.3, waterline, chassis.Size.Z * 0.48)
+		attachment.Parent = chassis
+		local foam = Instance.new("ParticleEmitter")
+		foam.Enabled = false
+		foam.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		foam.Color = ColorSequence.new(Color3.new(1, 1, 1))
+		foam.LightInfluence = 1
+		foam.Lifetime = NumberRange.new(1, 1.8)
+		foam.Size = NumberSequence.new(chassis.Size.X * 0.35, chassis.Size.X * 0.7)
+		foam.Rate = 45
+		foam.Transparency = NumberSequence.new(0.6, 1)
+		foam.Speed = NumberRange.new(1, 3)
+		foam.SpreadAngle = Vector2.new(40, 40)
+		foam.Rotation = NumberRange.new(0, 360)
+		foam.Parent = attachment
+	end
 end
 
 -- A dark disc behind a borrowed wheel's spokes, which hides the body's own wheel.
@@ -138,6 +167,25 @@ local function rigWheels(model: Model, chassis: BasePart, isBorrowed: boolean)
 	end
 end
 
+-- The solid part above the windows' sills.
+local function addCabin(
+	model: Model,
+	chassis: BasePart,
+	size: Vector3,
+	windowHeight: number,
+	roof: NumberRange
+)
+	local cabinLength = roof.Max - roof.Min
+	local cabinSize = Vector3.new(size.X - 2, size.Y - windowHeight, cabinLength)
+	local cabin = createHidden("Part", "Cabin", cabinSize, model)
+	cabin.CFrame = model:GetPivot()
+		* CFrame.new(0, (windowHeight + size.Y) / 2, (roof.Min + roof.Max) / 2)
+	cabin.CanCollide = true
+	cabin.CanQuery = true
+	cabin.CustomPhysicalProperties = chassis.CustomPhysicalProperties
+	weld(cabin, chassis)
+end
+
 --[[
 	Builds a car at the template's own position. Its chassis is anchored: whoever spawns
 	it lets go once someone drives.
@@ -158,7 +206,7 @@ function Module.build(
 			part:Clone().Parent = model
 		end
 	end
-	local size = measure(model)
+	local size = definition.Hull or measure(model)
 	VehicleLook.dress(model, definition.WheelSpots, look, wheelSource)
 
 	local bodyHeight = definition.WindowHeight - definition.FloorHeight
@@ -194,12 +242,16 @@ function Module.build(
 	push.Attachment0, twist.Attachment0 = attachment, attachment
 	push.Parent, twist.Parent = chassis, chassis
 
-	rigWheels(model, chassis, definition.WheelSpots ~= nil)
+	if definition.Hull then
+		addWake(chassis)
+	else
+		rigWheels(model, chassis, definition.WheelSpots ~= nil)
+	end
 	if look.Glow then
 		addGlow(model, chassis, look.Glow)
 	end
 	for _, part in model:GetDescendants() do
-		if part:IsA("MeshPart") then
+		if part:IsA("BasePart") and isBody(part) then
 			if not VehicleLook.isWheelPart(part) then
 				weld(part, chassis)
 			end
@@ -211,19 +263,9 @@ function Module.build(
 		end
 	end
 
-	local cabinLength = definition.Cabin.Max - definition.Cabin.Min
-	local cabinSize = Vector3.new(size.X - 2, size.Y - definition.WindowHeight, cabinLength)
-	local cabin = createHidden("Part", "Cabin", cabinSize, model)
-	cabin.CFrame = pivot
-		* CFrame.new(
-			0,
-			(definition.WindowHeight + size.Y) / 2,
-			(definition.Cabin.Min + definition.Cabin.Max) / 2
-		)
-	cabin.CanCollide = true
-	cabin.CanQuery = true
-	cabin.CustomPhysicalProperties = chassis.CustomPhysicalProperties
-	weld(cabin, chassis)
+	if definition.Cabin then
+		addCabin(model, chassis, size, definition.WindowHeight, definition.Cabin)
+	end
 
 	for index, position in definition.Seats do
 		local className = if index == 1 then "VehicleSeat" else "Seat"

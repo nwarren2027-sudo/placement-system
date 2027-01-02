@@ -63,7 +63,7 @@ end
 
 local function bringOut(player: any, modelId: string): (any, string)
 	local carId = giveCar(player, modelId)
-	GarageServerService:OpenGarage(player, Vector3.zero)
+	GarageServerService:OpenGarage(player, "Garage", Vector3.zero)
 	GarageServerService:Retrieve(player, carId)
 	return getStreet()[1], carId
 end
@@ -87,6 +87,9 @@ describe("GarageServerService", function()
 			end,
 			FindSpot = function(): CFrame?
 				return if hasSpace then CFrame.identity else nil
+			end,
+			GetHome = function()
+				return "Garage"
 			end,
 			Spawn = function(_, car, frame): Model?
 				local model = Instance.new("Model")
@@ -132,7 +135,7 @@ describe("GarageServerService", function()
 		local player = createPlayer(150)
 
 		GarageServerService:Buy(player, "Sedan")
-		GarageServerService:OpenGarage(player, Vector3.zero)
+		GarageServerService:OpenGarage(player, "Garage", Vector3.zero)
 		GarageServerService:Buy(player, "Sedan")
 		GarageServerService:OpenDealer(player, DEALER, FAR)
 		GarageServerService:Buy(player, "Sedan")
@@ -170,10 +173,10 @@ describe("GarageServerService", function()
 		local owner, thief = createPlayer(0), createPlayer(0)
 		local carId = giveCar(owner, "Sedan")
 
-		GarageServerService:OpenGarage(thief, Vector3.zero)
+		GarageServerService:OpenGarage(thief, "Garage", Vector3.zero)
 		GarageServerService:Retrieve(thief, carId)
 		GarageServerService:Retrieve(owner, carId)
-		GarageServerService:OpenGarage(owner, FAR)
+		GarageServerService:OpenGarage(owner, "Garage", FAR)
 		GarageServerService:Retrieve(owner, carId)
 
 		expect(getStreet()).toEqual({})

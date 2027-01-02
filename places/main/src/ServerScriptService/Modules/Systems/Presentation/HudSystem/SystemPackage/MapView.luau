@@ -17,17 +17,19 @@ const PARTS_PER_FRAME = 250
 -- the weather's haze hides the colors.
 const SCALE = 1 / 50
 const LENS_ANGLE = 30
+-- Keeps a marker's whole icon inside a round map's edge, as a part of the map's size.
+const ROUND_RADIUS = 0.45
 const HIGHWAY_WIDTH, AVENUE_WIDTH = 70, 50
 -- From far away, roads at their real width would be too thin to see.
 const ROAD_WIDENING = 1.35
 const COLORS = {
-	Water = Color3.fromRGB(58, 112, 150),
-	Land = Color3.fromRGB(70, 92, 74),
-	Sand = Color3.fromRGB(196, 178, 134),
-	Rock = Color3.fromRGB(104, 108, 110),
-	Road = Color3.fromRGB(206, 210, 214),
-	Avenue = Color3.fromRGB(244, 222, 158),
-	Highway = Color3.fromRGB(240, 164, 72),
+	Water = Color3.fromRGB(42, 116, 126),
+	Land = Color3.fromRGB(46, 60, 62),
+	Sand = Color3.fromRGB(190, 174, 134),
+	Rock = Color3.fromRGB(92, 100, 106),
+	Road = Color3.fromRGB(134, 146, 154),
+	Avenue = Color3.fromRGB(178, 188, 194),
+	Highway = Color3.fromRGB(226, 232, 234),
 }
 
 type MarkerOptions = {
@@ -47,6 +49,8 @@ export type MapView = typeof(setmetatable(
 	{} :: {
 		Frame: ViewportFrame,
 		View: MapMath.View,
+		_Corner: UICorner,
+		_IsRound: boolean,
 		_Camera: Camera,
 		_Markers: { [GuiObject]: Marker? },
 	},
@@ -138,6 +142,8 @@ function Module.new(data: MapMath.MapData): MapView
 	return setmetatable({
 		Frame = frame,
 		View = { Center = Vector2.zero, Span = 1000, Aspect = 1, Heading = 0 },
+		_Corner = corner,
+		_IsRound = false,
 		_Camera = camera,
 		_Markers = {},
 	}, MapView) :: any
@@ -158,6 +164,12 @@ function MapView.Show(self: MapView, center: Vector2, span: number, heading: num
 	for _, marker in self._Markers do
 		self:_Place(marker :: Marker)
 	end
+end
+
+-- A round map hides the markers outside its circle.
+function MapView.SetRound(self: MapView, isRound: boolean)
+	self._IsRound = isRound
+	self._Corner.CornerRadius = if isRound then UDim.new(0.5, 0) else UDim.new(0, 8)
 end
 
 -- Puts a marker at a world position, or moves the one that is already there.
@@ -181,12 +193,18 @@ end
 function MapView._Place(self: MapView, marker: Marker)
 	local options, span = marker.Options, self.View.Span
 	local point = MapMath.toScreen(self.View, marker.Position)
-	if options.IsAlwaysShown then
+	local middle = Vector2.new(0.5, 0.5)
+	local away = (point - middle).Magnitude
+	if options.IsAlwaysShown and self._IsRound and away > ROUND_RADIUS then
+		point = middle + (point - middle) * (ROUND_RADIUS / away)
+		away = ROUND_RADIUS
+	elseif options.IsAlwaysShown then
 		point = MapMath.clampToEdge(point, 0.07)
 	end
 	local isShown = span <= (options.MaxSpan or math.huge)
 		and span > (options.MinSpan or 0)
 		and point == point:Max(Vector2.zero):Min(Vector2.one)
+		and (not self._IsRound or away <= ROUND_RADIUS)
 	marker.Gui.Visible = isShown
 	if isShown then
 		marker.Gui.Position = UDim2.fromScale(point.X, point.Y)

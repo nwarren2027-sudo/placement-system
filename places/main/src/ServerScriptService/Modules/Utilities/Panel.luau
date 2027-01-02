@@ -12,14 +12,25 @@ const UserInputService = game:GetService("UserInputService")
 
 const CLOSE_ACTION = "ClosePanel"
 const WATCH_SECONDS = 0.3
-const WHITE = Color3.new(1, 1, 1)
+const DARK_TEXT = Color3.fromRGB(8, 24, 28)
 
 const Module = {}
 
-Module.PanelColor = Color3.fromRGB(20, 24, 32)
-Module.TileColor = Color3.fromRGB(42, 49, 64)
-Module.AccentColor = Color3.fromRGB(38, 110, 190)
-Module.OffColor = Color3.fromRGB(34, 38, 48)
+-- The palette in the owner's UI guide.
+Module.PanelColor = Color3.fromHex("101923")
+Module.TileColor = Color3.fromHex("17242E")
+Module.BorderColor = Color3.fromHex("31414B")
+Module.TextColor = Color3.fromHex("F2F5F5")
+Module.MutedColor = Color3.fromHex("A5B4BE")
+Module.MoneyColor = Color3.fromHex("EBCB93")
+-- The main action, or the open tab.
+Module.AccentColor = Color3.fromHex("39D6C7")
+-- The chosen row or tile in a list.
+Module.SelectedColor = Color3.fromHex("14433F")
+Module.DangerColor = Color3.fromHex("FF6B64")
+Module.OffColor = Color3.fromHex("121C25")
+Module.Font = Enum.Font.BuilderSansMedium
+Module.BoldFont = Enum.Font.BuilderSansBold
 
 const Panel = {}
 Panel.__index = Panel
@@ -46,27 +57,66 @@ function Module.create(className: string, properties: { [string]: any }, parent:
 	return instance
 end
 
+-- For labels with RichText on.
+function Module.tint(text: string, color: Color3): string
+	return `<font color="#{color:ToHex()}">{text}</font>`
+end
+
+-- A button's text and outline follow its background color, so a screen only sets that.
 function Module.createButton(text: string, size: UDim2, parent: Instance): TextButton
 	local button = Module.create("TextButton", {
 		Text = text,
 		Size = size,
 		BackgroundColor3 = Module.AccentColor,
-		TextColor3 = WHITE,
-		TextSize = 17,
+		TextSize = 18,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Font = Enum.Font.GothamMedium,
+		Font = Module.BoldFont,
 	}, parent)
-	Module.create("UICorner", {}, button)
+	Module.create("UICorner", { CornerRadius = UDim.new(0, 6) }, button)
+	local stroke = Module.create("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		-- Lists would cut off an outline around the outside.
+		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+	}, button)
+	local function dress()
+		local color = button.BackgroundColor3
+		local isBright = color == Module.AccentColor or color == Module.DangerColor
+		local isSelected = color == Module.SelectedColor
+		button.TextColor3 = if isBright
+			then DARK_TEXT
+			elseif color == Module.OffColor then Module.MutedColor
+			else Module.TextColor
+		stroke.Enabled = not isBright
+		stroke.Color = if isSelected then Module.AccentColor else Module.BorderColor
+		stroke.Thickness = if isSelected then 2 else 1
+	end
+	button:GetPropertyChangedSignal("BackgroundColor3"):Connect(dress)
+	dress()
 	return button
+end
+
+-- A raised box, such as a row in a list.
+function Module.createCard(properties: { [string]: any }, parent: Instance): Frame
+	local card = Module.create("Frame", { BackgroundColor3 = Module.TileColor })
+	for name, value in properties do
+		card[name] = value
+	end
+	Module.create("UICorner", { CornerRadius = UDim.new(0, 6) }, card)
+	Module.create("UIStroke", {
+		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+		Color = Module.BorderColor,
+	}, card)
+	card.Parent = parent
+	return card
 end
 
 function Module.createLabel(properties: { [string]: any }, parent: Instance): TextLabel
 	local label = Module.create("TextLabel", {
 		BackgroundTransparency = 1,
-		TextColor3 = WHITE,
-		TextSize = 15,
+		TextColor3 = Module.TextColor,
+		TextSize = 16,
 		TextWrapped = true,
-		Font = Enum.Font.GothamMedium,
+		Font = Module.Font,
 	}, parent)
 	for name, value in properties do
 		label[name] = value
@@ -81,6 +131,7 @@ function Module.createList(position: UDim2, size: UDim2, parent: Instance): Scro
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Module.AccentColor,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Selectable = false,
@@ -110,9 +161,21 @@ function Module.newAsync(name: string, size: Vector2): Panel
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = Module.PanelColor,
-		BackgroundTransparency = 0.08,
+		BackgroundTransparency = 0.04,
 	}, gui)
-	Module.create("UICorner", {}, root)
+	Module.create("UICorner", { CornerRadius = UDim.new(0, 10) }, root)
+	Module.create("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = Module.BorderColor,
+		Thickness = 2,
+	}, root)
+	Module.create("Frame", {
+		Name = "Divider",
+		Position = UDim2.fromOffset(12, 55),
+		Size = UDim2.new(1, -24, 0, 1),
+		BackgroundColor3 = Module.BorderColor,
+		BorderSizePixel = 0,
+	}, root)
 	local closeButton = Module.createButton("X", UDim2.fromOffset(44, 44), root)
 	closeButton.Name = "Close"
 	closeButton.AnchorPoint = Vector2.new(1, 0)

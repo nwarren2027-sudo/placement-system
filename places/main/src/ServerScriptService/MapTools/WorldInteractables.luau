@@ -18,6 +18,7 @@ const KINDS = {
 	ATM = "ATM",
 	CashRegister = "Register",
 	Dresser = "Storage",
+	DockKiosk = "Dock",
 	GarageKiosk = "Garage",
 	ServiceKiosk = "Service",
 	StorageLocker = "Storage",
@@ -32,6 +33,13 @@ const LOCKERS = { Start = Vector3.new(-1052, 10, -1222), Count = 4, Width = 2.2 
 const KIOSK_SCALE = 0.75
 const KIOSK_SIDE = 15
 const KIOSK_SIGN = { Size = Vector3.new(2.55, 4.3, 1.56), Height = 4.5 }
+const DOCK_SIDE = 3
+-- Docks without a gate that stands clear on open ground.
+const DOCK_SPOTS = {
+	BlackwaterDock = CFrame.lookAlong(Vector3.new(703.5, 5.9, 2855), Vector3.xAxis * -1),
+	GullHarborDock = CFrame.lookAlong(Vector3.new(80, 8.5, 100.5), Vector3.zAxis * -1),
+	PrisonDock = CFrame.lookAlong(Vector3.new(2911, 5, -3092), Vector3.xAxis * -1),
+} :: { [string]: CFrame? }
 const SERVICE_SIDE = 6
 const SERVICE_BEHIND = 1.5
 -- From the middle of a pump canopy to the ground.
@@ -43,6 +51,14 @@ const GARAGE_SIGN: Sign = {
 		{ Text = "P", Y = 0.1, Height = 0.42 },
 		{ Text = "GARAGE", Y = 0.56, Height = 0.16 },
 		{ Text = "Your cars", Y = 0.74, Height = 0.1 },
+	},
+}
+const DOCK_SIGN: Sign = {
+	Color = Color3.fromRGB(20, 112, 120),
+	Lines = {
+		{ Text = "⚓", Y = 0.1, Height = 0.4 },
+		{ Text = "BOATS", Y = 0.56, Height = 0.18 },
+		{ Text = "Your dock", Y = 0.76, Height = 0.1 },
 	},
 }
 const SERVICE_SIGN: Sign = {
@@ -135,6 +151,61 @@ local function placeService(canopy: BasePart)
 	placeKiosk("ServiceKiosk", SERVICE_SIGN, frame, canopy.Parent :: Instance)
 end
 
+-- Beside a pier's gate, facing the land, on whatever is there to stand on.
+local function placeDock(pier: Model)
+	local posts = {}
+	for _, post in pier:GetChildren() do
+		if post.Name == "GatePost" and post:IsA("BasePart") then
+			table.insert(posts, post.Position)
+		end
+	end
+	if #posts < 2 then
+		return
+	end
+	local flat = Vector3.new(1, 0, 1)
+	local gate = (posts[1] + posts[2]) / 2
+	local across = ((posts[2] - posts[1]) * flat).Unit
+	local inland = across:Cross(Vector3.yAxis)
+	if inland:Dot(gate - pier:GetBoundingBox().Position) < 0 then
+		inland = -inland
+	end
+	local old = pier:FindFirstChild("DockKiosk")
+	if old then
+		old:Destroy()
+	end
+	local params = RaycastParams.new()
+	params.IgnoreWater = true
+	for _, out in { DOCK_SIDE, DOCK_SIDE * 2 } do
+		for _, side in { posts[2] + across * out, posts[1] - across * out } do
+			local hit = workspace:Raycast(side + inland * 2, Vector3.yAxis * -16, params)
+			local isClear = hit
+				and math.abs(hit.Normal.Y) > 0.8
+				and #workspace:GetPartBoundsInBox(
+						CFrame.lookAlong(hit.Position + Vector3.yAxis * 4, inland),
+						Vector3.new(3, 6, 3)
+					)
+					== 0
+			if hit and isClear then
+				placeKiosk("DockKiosk", DOCK_SIGN, CFrame.lookAlong(hit.Position, inland), pier)
+				return
+			end
+		end
+	end
+end
+
+-- The boat dealer's counters came without a register.
+local function placeBoatDesk(building: Model)
+	if building:FindFirstChild("CashRegister", true) then
+		return
+	end
+	local counter = building:FindFirstChild("ShopCounter", true) :: Model?
+	if counter then
+		local box, size = counter:GetBoundingBox()
+		local top = counter:GetPivot().Rotation + box.Position + Vector3.yAxis * size.Y / 2
+		WorldProps.place("CashRegister", top, building)
+	end
+end
+
 local function getKind(item: Instance): string?
 	if item:IsA("Model") then
 		if item.Name == "CashRegister" and DealerCatalog.getDealer(item) then
@@ -154,6 +225,14 @@ function Module.mark(root: Instance): { [string]: number }
 	for _, item in root:GetDescendants() do
 		if item:IsA("Model") and item.Name == "ParkingLot" then
 			placeGarage(item)
+		elseif item:IsA("Model") and item.Name == "Bluewater Boats" then
+			placeBoatDesk(item)
+		elseif item:IsA("Model") and DOCK_SPOTS[item.Name] then
+			placeKiosk("DockKiosk", DOCK_SIGN, DOCK_SPOTS[item.Name] :: CFrame, item)
+		elseif item.Name ~= "BeachAccess" and item:FindFirstChild("PierDeck") then
+			placeDock(item :: Model)
+		elseif item.Name == "BoatSpawn" then
+			CollectionService:AddTag(item, item.Name)
 		elseif item:IsA("BasePart") and item.Name == "PumpCanopy" then
 			placeService(item)
 		end

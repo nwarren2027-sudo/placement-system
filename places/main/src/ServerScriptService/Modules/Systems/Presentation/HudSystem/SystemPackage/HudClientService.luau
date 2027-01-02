@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	The parts of the screen that are always there: a stack of buttons that any system
+	The parts of the screen that are always there: a row of buttons that any system
 	can add to, and clusters that sit in a corner and fit the screen's size.
 ]]
 
@@ -16,7 +16,7 @@ const DESIGN_HEIGHT = 420
 const MIN_SCALE, MAX_SCALE = 0.9, 1.5
 const BUTTON_SIZE = 56
 -- The minimap column has to end above Roblox's jump button and the ones around it.
-const COLUMN_HEIGHT, TOUCH_CONTROLS_HEIGHT = 202, 140
+const COLUMN_HEIGHT, TOUCH_CONTROLS_HEIGHT = 204, 140
 
 export type Button = {
 	Name: string,
@@ -44,8 +44,15 @@ end
 --[[
 	Makes an empty frame against an edge or corner, such as Vector2.new(1, 0) for the
 	top right. Each has its own ScreenGui, so a change in one redraws nothing else.
+	touch is where it goes instead on a touchscreen, whose lower corners are for thumbs.
 ]]
-function Module:CreateCluster(name: string, corner: Vector2, size: Vector2, offset: Vector2?): Frame
+function Module:CreateCluster(
+	name: string,
+	corner: Vector2,
+	size: Vector2,
+	offset: Vector2?,
+	touch: { Corner: Vector2, Offset: Vector2 }?
+): Frame
 	local gui = Panel.create("ScreenGui", {
 		Name = name,
 		ResetOnSpawn = false,
@@ -61,14 +68,19 @@ function Module:CreateCluster(name: string, corner: Vector2, size: Vector2, offs
 	local function fit()
 		local fitted = math.clamp(gui.AbsoluteSize.Y / DESIGN_HEIGHT, MIN_SCALE, MAX_SCALE)
 		local wanted = fitted * sizeFactor
-		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if isTouch then
 			local room = gui.AbsoluteSize.Y - TOUCH_CONTROLS_HEIGHT
 			wanted = math.min(wanted, math.max(room / COLUMN_HEIGHT, 0.8))
 		end
 		scale.Scale = wanted
-		local inset = (Vector2.new(0.5, 0.5) - corner) * 16
-		local moved = (offset or Vector2.zero) * scale.Scale + inset
-		frame.Position = UDim2.new(corner.X, moved.X, corner.Y, moved.Y)
+		local place = if touch and isTouch
+			then touch
+			else { Corner = corner, Offset = offset or Vector2.zero }
+		local inset = (Vector2.new(0.5, 0.5) - place.Corner) * 16
+		local moved = place.Offset * scale.Scale + inset
+		frame.AnchorPoint = place.Corner
+		frame.Position = UDim2.new(place.Corner.X, moved.X, place.Corner.Y, moved.Y)
 	end
 	table.insert(fitters, fit)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -83,11 +95,12 @@ end
 -- Made by whichever button comes first, so that it doesn't matter which module loads first.
 local function getButtonRail(): Frame
 	if not buttonRail then
-		local size = Vector2.new(BUTTON_SIZE, 200)
-		local rail =
-			Module:CreateCluster("HudButtons", Vector2.new(1, 0), size, Vector2.new(-142, 0))
+		local size = Vector2.new(184, BUTTON_SIZE)
+		local rail = Module:CreateCluster("HudButtons", Vector2.new(1, 0), size, Vector2.new(0, 72))
 		Panel.create("UIListLayout", {
 			Padding = UDim.new(0, 8),
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}, rail)
 		buttonRail = rail
@@ -96,14 +109,14 @@ local function getButtonRail(): Frame
 	return buttonRail
 end
 
--- Adds a button to the stack beside the minimap, and its keys.
+-- Adds a button to the row under the player's money, and its keys.
 function Module:AddButton(options: Button)
 	local size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
 	local button = Panel.createButton("", size, getButtonRail())
 	button.Name = options.Name
 	button.LayoutOrder = options.Order
 	button.BackgroundColor3 = Panel.PanelColor
-	button.BackgroundTransparency = 0.2
+	button.BackgroundTransparency = 0.12
 	Panel.createLabel({
 		Text = options.Icon,
 		TextSize = 24,

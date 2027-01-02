@@ -48,11 +48,13 @@ local function buildAsync()
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.fromOffset(LIST_WIDTH, 44),
 		TextSize = 20,
+		Font = Panel.BoldFont,
 		Text = "Car service",
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, root)
 	title.Name = "Title"
 	local balanceLabel = Panel.createLabel({
+		RichText = true,
 		Position = UDim2.fromOffset(DETAIL_X, 8),
 		Size = UDim2.fromOffset(DETAIL_WIDTH - 60, 44),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -118,8 +120,9 @@ local function buildAsync()
 		end
 		for _, button in grid:GetChildren() do
 			if button:IsA("TextButton") then
-				local stroke = button:FindFirstChildOfClass("UIStroke") :: UIStroke
-				stroke.Enabled = button.Name == shownOption
+				button.BackgroundColor3 = if button.Name == shownOption
+					then Panel.SelectedColor
+					else Panel.TileColor
 			end
 		end
 		local offer = TuningCatalog.getOffer(car, shownKind.Id, shownOption or "")
@@ -169,13 +172,6 @@ local function buildAsync()
 				button.Name = option.Id
 				button.LayoutOrder = index
 				button.TextSize = 14
-				button.BackgroundColor3 = Panel.TileColor
-				Panel.create("UIStroke", {
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-					Color = Color3.new(1, 1, 1),
-					Enabled = false,
-					Thickness = 2,
-				}, button)
 				Panel.create("UIPadding", { PaddingRight = UDim.new(0, 4) }, button)
 				if option.Color then
 					button.TextXAlignment = Enum.TextXAlignment.Left;
@@ -227,7 +223,10 @@ local function buildAsync()
 	end)
 	CurrencyClientService:ObserveChanged(function()
 		local account = CurrencyClientService:GetAccount()
-		balanceLabel.Text = `Cash {formatMoney(account.Cash)}      Bank {formatMoney(account.Bank)}`
+		balanceLabel.Text =
+			`Cash {Panel.tint(formatMoney(account.Cash), Panel.MoneyColor)}      Bank {formatMoney(
+				account.Bank
+			)}`
 	end)
 	GarageClientService:ObserveChanged(function()
 		if panel:IsOpen() then

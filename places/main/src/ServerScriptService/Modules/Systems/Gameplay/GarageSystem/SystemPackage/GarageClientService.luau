@@ -11,7 +11,7 @@ export type Visit = {
 	Name: string,
 	Position: Vector3,
 	Distance: number,
-	-- A dealer's prices by model. Empty at a garage.
+	-- A dealer's prices by model. Empty at a garage or dock.
 	Prices: { [string]: number },
 }
 type Action = "Buy" | "Retrieve" | "Store" | "ToggleLock" | "Locate"
@@ -42,8 +42,8 @@ function Module:ObserveLocated(listener: (position: Vector3) -> ())
 	GarageNetwork.Located.OnClientEvent:Connect(listener)
 end
 
--- Sets what opens when the player uses a dealer's desk or a garage.
-function Module:SetOpener(kind: "Dealer" | "Garage", listener: (visit: Visit) -> ())
+-- Sets what opens when the player uses a dealer's desk, a garage, or a dock.
+function Module:SetOpener(kind: "Dealer" | "Garage" | "Dock", listener: (visit: Visit) -> ())
 	openedListeners[kind] = listener
 end
 
