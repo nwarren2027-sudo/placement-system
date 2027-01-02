@@ -22,6 +22,8 @@ export type Definition = {
 const TAG = "Interactable"
 const KIND_ATTRIBUTE = "Interaction"
 const PROMPT_NAME = "InteractionPrompt"
+-- Set while nobody can use the target, to what its button says instead.
+const CLOSED_ATTRIBUTE = "ClosedText"
 -- The player keeps moving while their request travels to the server.
 const DISTANCE_SLACK = 4
 const COOLDOWN = 0.25
@@ -41,6 +43,12 @@ local function getDefinition(target: Instance): Definition?
 	return definitions[kind]
 end
 
+local function getActionText(target: Instance, definition: Definition): string
+	return (target:GetAttribute(CLOSED_ATTRIBUTE) :: string?)
+		or (target:GetAttribute("ActionText") :: string?)
+		or definition.ActionText
+end
+
 local function addPrompt(target: Instance)
 	local definition = getDefinition(target)
 	local holder = if target:IsA("Model")
@@ -58,7 +66,7 @@ local function addPrompt(target: Instance)
 	attachment.WorldPosition = target:GetPivot().Position + Vector3.yAxis * lift
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
-	prompt.ActionText = (target:GetAttribute("ActionText") :: string?) or definition.ActionText
+	prompt.ActionText = getActionText(target, definition)
 	prompt.ObjectText = (target:GetAttribute("ObjectText") :: string?) or definition.ObjectText
 	prompt.MaxActivationDistance = definition.MaxDistance
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
@@ -102,6 +110,10 @@ function Module:TryUse(player: Player, target: PVInstance): (boolean, string?)
 	if distance > definition.MaxDistance + DISTANCE_SLACK then
 		return false, "You're too far away."
 	end
+	local closedText = target:GetAttribute(CLOSED_ATTRIBUTE)
+	if typeof(closedText) == "string" then
+		return false, `{closedText}.`
+	end
 	if definition.CanUse then
 		local isAllowed, reason = definition.CanUse(player, target)
 		if not isAllowed then
@@ -116,6 +128,15 @@ function Module:SetActionText(target: Instance, text: string)
 	prompt = prompt and prompt:FindFirstChildOfClass("ProximityPrompt")
 	if prompt and prompt:IsA("ProximityPrompt") then
 		prompt.ActionText = text
+	end
+end
+
+-- Keeps everyone from using the target, and says why on its button. Nil opens it again.
+function Module:SetClosed(target: Instance, text: string?)
+	target:SetAttribute(CLOSED_ATTRIBUTE, text)
+	local definition = getDefinition(target)
+	if definition then
+		Module:SetActionText(target, getActionText(target, definition))
 	end
 end
 

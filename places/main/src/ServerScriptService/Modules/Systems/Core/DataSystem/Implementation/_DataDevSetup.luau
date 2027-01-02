@@ -6,28 +6,15 @@
 const HttpService = game:GetService("HttpService")
 const Players = game:GetService("Players")
 const RunService = game:GetService("RunService")
-const TextChatService = game:GetService("TextChatService")
 
 const DataServerService = require("../SystemPackage/DataServerService")
+const addDevCommand = require("@game/ServerScriptService/Modules/Utilities/addDevCommand")
 
 const REFRESH_SECONDS = 0.5
 -- The full save covers too much of the screen to show all the time.
 const OPEN_ATTRIBUTE = "DevSaveOpen"
 
 local Module = {}
-
-local function addCommand(alias: string, run: (player: Player, words: { string }) -> ())
-	local command = Instance.new("TextChatCommand")
-	command.Name = `Dev{alias}`
-	command.PrimaryAlias = alias
-	command.Triggered:Connect(function(source, text)
-		local player = Players:GetPlayerByUserId(source.UserId)
-		if player then
-			run(player, string.split(text, " "))
-		end
-	end)
-	command.Parent = TextChatService
-end
 
 -- "/set Currency.Cash 500" changes one value that is already in the save, keeping its type.
 local function setValue(player: Player, words: { string })
@@ -101,8 +88,8 @@ function Module:Init()
 	if not RunService:IsStudio() then
 		return
 	end
-	addCommand("/set", setValue)
-	addCommand("/save", toggleSave)
+	addDevCommand("/set", setValue)
+	addDevCommand("/save", toggleSave)
 	DataServerService:ObserveLoaded(showSaveAsync)
 end
 

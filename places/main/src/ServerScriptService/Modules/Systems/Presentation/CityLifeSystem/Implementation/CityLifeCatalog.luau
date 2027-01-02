@@ -20,6 +20,8 @@ Module.SeatTag, Module.SignalTag = "CitySeat", "TrafficSignal"
 Module.VehicleFolder = "CityTraffic"
 Module.CollisionGroup = "Citizens"
 Module.TouchShare = 0.5
+-- The share of them who stay out in bad weather.
+Module.WeatherShares = { Rain = 0.5, Storm = 0.25 } :: { [string]: number? }
 
 -- Single meshes of MapTools.Props, so a car in traffic is one part.
 Module.Vehicles =
@@ -54,6 +56,8 @@ Module.Animations = {
 	Walk = "rbxassetid://507777826",
 	Sit = "rbxassetid://2506281703",
 	Wave = "rbxassetid://507770239",
+	Dance = "rbxassetid://507771019",
+	Cheer = "rbxassetid://507770677",
 }
 
 -- Everything they wear is from CosmeticCatalog, so players can buy what they see.

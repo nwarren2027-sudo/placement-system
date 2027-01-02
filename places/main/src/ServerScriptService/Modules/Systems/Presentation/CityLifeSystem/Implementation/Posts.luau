@@ -107,7 +107,8 @@ function Module.populate(scene: Scene.Scene)
 		CLERK_DISTANCE,
 		MAX_CLERKS,
 		function(model)
-			return model.Name == "CashRegister"
+			-- Nobody works in a closed store.
+			return model.Name == "CashRegister" and not model:GetAttribute("ClosedText")
 		end
 	)
 	local wanted = {} :: { [Instance]: boolean? }

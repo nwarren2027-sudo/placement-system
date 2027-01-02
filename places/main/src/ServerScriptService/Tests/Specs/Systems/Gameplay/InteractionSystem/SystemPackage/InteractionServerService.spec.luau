@@ -91,6 +91,18 @@ describe("InteractionServerService", function()
 		expect(useCount).toBe(0)
 	end)
 
+	it("refuses everyone while something is closed, and lets them in again after", function()
+		local target = createTarget("Open")
+		InteractionServerService:SetClosed(target, "Closed until 7 AM")
+
+		local wasUsed, message = InteractionServerService:TryUse(createPlayer(1), target)
+		expect(wasUsed).toBe(false)
+		expect(message).toContain("Closed until 7 AM")
+
+		InteractionServerService:SetClosed(target, nil)
+		expect((InteractionServerService:TryUse(createPlayer(1), target))).toBe(true)
+	end)
+
 	it("refuses a dead player and anything that isn't an interactable", function()
 		local dead = createPlayer(1)
 		dead.Humanoid.Health = 0

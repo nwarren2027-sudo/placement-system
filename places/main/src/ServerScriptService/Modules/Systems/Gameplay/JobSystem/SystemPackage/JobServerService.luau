@@ -117,6 +117,7 @@ local shifts = {} :: { [Player]: State? }
 local boards = {} :: { [Player]: Vector3? }
 local limiter = RateLimiter.new(4)
 local random = Random.new()
+local bonusJob, bonusShare = nil :: string?, 0
 local finishListeners = {} :: { (player: Player, jobId: string) -> () }
 
 local function getConfig(): Config
@@ -129,6 +130,15 @@ end
 -- Runs the listener each time a player finishes a job.
 function Module:ObserveFinished(listener: (player: Player, jobId: string) -> ())
 	table.insert(finishListeners, listener)
+end
+
+-- Until the next call, this job pays this share on top. Nil ends it.
+function Module:SetBonus(jobId: string?, share: number)
+	bonusJob, bonusShare = jobId, share
+end
+
+function Module:GetBonus(jobId: string): number
+	return if jobId == bonusJob then bonusShare else 0
 end
 
 --[[

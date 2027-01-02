@@ -201,14 +201,20 @@ end
 
 local function pay(player: Player, jobId: string, amount: number): boolean
 	const job = JobCatalog.Jobs[jobId] :: JobCatalog.Job
-	if not CurrencyServerService:Grant(player, amount, `{job.Name} pay`) then
+	const bonus = math.round(amount * JobServerService:GetBonus(jobId))
+	if not CurrencyServerService:Grant(player, amount + bonus, `{job.Name} pay`) then
 		return false
 	end
 	DataServerService:SaveSoon(player)
-	const extra = if job.Tip and amount > job.Pay then " with a tip for being quick" else ""
+	local extra = if job.Tip and amount > job.Pay then " with a tip for being quick" else ""
+	if bonus > 0 then
+		extra ..= `, {formatMoney(bonus)} of it extra`
+	end
 	InteractionServerService:Notify(
 		player,
-		`{job.Icon} You earned {formatMoney(amount)}{extra}.{if JobServerService:GetShift(player)
+		`{job.Icon} You earned {formatMoney(amount + bonus)}{extra}.{if JobServerService:GetShift(
+				player
+			)
 			then " Keep going, or press Quit to stop."
 			else ""}`
 	)

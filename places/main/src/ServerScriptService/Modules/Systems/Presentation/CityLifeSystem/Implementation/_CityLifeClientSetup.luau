@@ -62,7 +62,9 @@ local function updateScene()
 	scene.Area = area and CityLifeCatalog.Areas[area] or CityLifeCatalog.Areas.Elsewhere
 	scene.IsNight = DayNightSharedService:IsNight(Lighting.ClockTime)
 	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	scene.Share = if isTouch then CityLifeCatalog.TouchShare else 1
+	local weather = workspace:GetAttribute("Weather")
+	scene.Share = (if isTouch then CityLifeCatalog.TouchShare else 1)
+		* (CityLifeCatalog.WeatherShares[weather :: string] or 1)
 end
 
 -- The players and the cars that they, and the police, drive.

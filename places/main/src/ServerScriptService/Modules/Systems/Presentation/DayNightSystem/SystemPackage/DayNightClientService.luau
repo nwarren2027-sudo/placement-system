@@ -21,12 +21,30 @@ type Look = {
 	Haze: number,
 	Clouds: Color3,
 }
+-- What the weather does to the look of any hour.
+export type Weather = {
+	-- 1 is the usual light, and 0 is none.
+	Light: number,
+	-- How much of the color is gone, from 0 to 1.
+	Gray: number,
+	-- Added to the air.
+	Haze: number,
+	Density: number,
+	-- The sky's clouds.
+	Cover: number,
+	CloudDensity: number,
+	-- How thick the fog is, from 0 to 1.
+	Fog: number,
+}
 type DayState = { Material: Enum.Material, Color: Color3, Surface: SurfaceAppearance? }
 
 local rgb = Color3.fromRGB
 
 const UPDATE_INTERVAL = 0.5
 const CHANGES_PER_FRAME = 300
+-- How far anyone sees in the thickest fog, and where fog stops showing.
+const THICK_FOG, NO_FOG = 1100, 100000
+const FOG_LIGHT = 0.72
 -- Lights and window grids that turn on.
 const LIGHT_TAG = "NightLight"
 -- Bulbs that glow, in their own color.
@@ -97,7 +115,9 @@ const LOOKS = {
 }
 
 local isNight: boolean? = nil
-local offset = 0
+local weather = nil :: Weather?
+local atmosphere = nil :: Atmosphere?
+local clearDensity = 0
 local dayStates: { [BasePart]: DayState? } = {}
 
 local Module = setmetatable({}, DayNightSharedService)
@@ -121,6 +141,13 @@ local function getLook(clockTime: number): Look
 		end
 	end
 	return LOOKS[#LOOKS]
+end
+
+-- Toward a gray that is as light as the color was.
+local function mute(color: Color3, gray: number, light: number): Color3
+	local _, _, value = color:ToHSV()
+	local muted = color:Lerp(Color3.new(value, value, value), gray)
+	return Color3.new(muted.R * light, muted.G * light, muted.B * light)
 end
 
 local function switchLight(light: Instance, isOn: boolean)
@@ -179,25 +206,56 @@ local function switchAllAsync(isOn: boolean)
 	end
 end
 
+-- Roblox draws an Atmosphere only on better graphics levels, and draws fog only
+-- without one. So the air clears first, and then the fog comes in.
+local function showAir(look: Look, gray: number, shade: number)
+	local air = atmosphere or Lighting:FindFirstChildOfClass("Atmosphere")
+	if air and not atmosphere then
+		atmosphere, clearDensity = air, air.Density
+	end
+	local fog, density, haze = 0, 0, 0
+	if weather then
+		fog, density, haze = weather.Fog, weather.Density, weather.Haze
+	end
+	local color = mute(look.Air, gray, shade)
+	if air then
+		local share = math.max(1 - fog * 2, 0)
+		air.Color = color
+		air.Decay = mute(look.Decay, gray, shade)
+		air.Haze = (look.Haze + haze) * share
+		air.Density = (clearDensity + density) * share
+		air.Parent = if share > 0 then Lighting else nil
+	end
+	local thickness = math.max(fog * 2 - 1, 0)
+	-- As dark as the clouds, or far towers glow against the sky.
+	Lighting.FogColor = Color3.new():Lerp(color, FOG_LIGHT)
+	Lighting.FogStart = 0
+	Lighting.FogEnd = NO_FOG * (THICK_FOG / NO_FOG) ^ thickness
+end
+
 --[[
 	Makes this screen look like an hour of the day, from 0 up to 24.
 ]]
 function Module:ShowTime(clockTime: number)
 	local look = getLook(clockTime)
-	Lighting.ClockTime = clockTime
-	Lighting.Ambient = look.Ambient
-	Lighting.OutdoorAmbient = look.Outdoor
-	Lighting.Brightness = look.Brightness
-	Lighting.ExposureCompensation = look.Exposure
-	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
-	if atmosphere then
-		atmosphere.Color = look.Air
-		atmosphere.Decay = look.Decay
-		atmosphere.Haze = look.Haze
+	local gray, light = 0, 1
+	if weather then
+		gray, light = weather.Gray, weather.Light
 	end
+	-- The sun goes behind the clouds sooner than the whole street gets dark.
+	local shade = math.lerp(light, 1, 0.5)
+	Lighting.ClockTime = clockTime
+	Lighting.Ambient = mute(look.Ambient, gray, shade)
+	Lighting.OutdoorAmbient = mute(look.Outdoor, gray, shade)
+	Lighting.Brightness = look.Brightness * light
+	Lighting.ExposureCompensation = look.Exposure
+	showAir(look, gray, shade)
 	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
-		clouds.Color = look.Clouds
+		clouds.Color = mute(look.Clouds, gray, shade)
+		if weather then
+			clouds.Cover, clouds.Density = weather.Cover, weather.CloudDensity
+		end
 	end
 	local isDark = DayNightSharedService:IsNight(clockTime)
 	if isDark ~= isNight then
@@ -206,11 +264,9 @@ function Module:ShowTime(clockTime: number)
 	end
 end
 
---[[
-	Moves the clock ahead on this screen only. The shared time does not change.
-]]
-function Module:SkipAhead(hours: number)
-	offset += hours
+-- Takes effect with the next ShowTime.
+function Module:SetWeather(newWeather: Weather)
+	weather = newWeather
 end
 
 function Module:Start()
@@ -225,12 +281,7 @@ function Module:Start()
 	end
 	task.spawn(function()
 		while true do
-			local startedAt = workspace:GetAttribute(DayNightSharedService.StartAttribute)
-			if typeof(startedAt) == "number" then
-				local now = workspace:GetServerTimeNow()
-				local clockTime = DayNightSharedService:GetClockTime(now, startedAt)
-				Module:ShowTime((clockTime + offset) % 24)
-			end
+			Module:ShowTime(DayNightSharedService:GetNow())
 			task.wait(UPDATE_INTERVAL)
 		end
 	end)
