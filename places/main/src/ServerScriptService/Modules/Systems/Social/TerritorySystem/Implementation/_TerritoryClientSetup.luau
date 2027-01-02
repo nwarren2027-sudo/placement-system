@@ -24,7 +24,7 @@ const UPDATE_SECONDS = 0.25
 -- Beside the minimap, where a job's box also goes.
 const BOX_SIZE, BOX_OFFSET = Vector2.new(262, 84), Vector2.new(146, 0)
 const BELOW_TRACKER = 114
-const TRACKERS = { "JobTracker", "HeistTracker" }
+const TRACKERS = { "JobTracker", "HeistTracker", "RaidTracker" }
 -- As on the reference sheet: ours, a rival's, and another gang's for those without one.
 const RIVAL_COLOR = Color3.fromHex("E0484F")
 const OTHER_COLOR = Color3.fromHex("8A4FD0")
@@ -134,13 +134,13 @@ local function buildHudAsync()
 		if not territory then
 			continue
 		end
-		local hasTracker = false
+		local above = 0
 		for _, name in TRACKERS do
 			local tracker = playerGui:FindFirstChild(name)
 			local other = tracker and tracker:FindFirstChild("Cluster")
-			hasTracker = hasTracker or (other ~= nil and (other :: GuiObject).Visible)
+			above += if other and (other :: GuiObject).Visible then 1 else 0
 		end
-		box.Position = UDim2.fromOffset(0, if hasTracker then BELOW_TRACKER else 0)
+		box.Position = UDim2.fromOffset(0, above * BELOW_TRACKER)
 		local own = getGangId()
 		local isOurs = territory.ChallengerId == own
 		local holder = if territory.HolderId == ""

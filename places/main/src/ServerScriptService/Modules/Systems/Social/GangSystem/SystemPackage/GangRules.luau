@@ -29,6 +29,11 @@ export type Gang = {
 	Stash: { [string]: number }?,
 	-- The lowest rank for each of these, where the leader changed it.
 	Permissions: { [string]: Rank }?,
+	-- In os.time(): until when nobody can raid them, until when a raid keeps their money
+	-- where it is, and from when they can raid again.
+	SafeUntil: number?,
+	FrozenUntil: number?,
+	RaidReadyAt: number?,
 	-- Nobody is left. Kept so that other servers find out.
 	IsGone: boolean?,
 }
@@ -48,6 +53,7 @@ export type Permission =
 	| "ChangeLook"
 	| "UseStash"
 	| "Upgrade"
+	| "Raid"
 	| "ManageHeadquarters"
 --[[
 	Money and items on their way between a member and the gang. Above zero goes to the
@@ -62,7 +68,7 @@ const MAX_MEMBERS, MEMBERS_PER_LEVEL = 12, 2
 const STASH_SIZES = { 50, 100, 200, 400 }
 Module.UpgradeLevels = { Crew = 4, Stash = #STASH_SIZES - 1, Garage = 1 } :: { [string]: number? }
 -- What the leader can hand to other ranks.
-Module.Delegated = { "Invite", "Withdraw", "UseStash", "Upgrade" } :: { Permission }
+Module.Delegated = { "Invite", "Withdraw", "UseStash", "Upgrade", "Raid" } :: { Permission }
 Module.MaxFunds = 1e9
 Module.Ranks = { "Member", "Captain", "Underboss", "Leader" } :: { Rank }
 -- The lowest rank that may do it.
@@ -73,6 +79,7 @@ const NEEDED = {
 	ChangeLook = "Leader",
 	UseStash = "Captain",
 	Upgrade = "Underboss",
+	Raid = "Captain",
 	ManageHeadquarters = "Leader",
 } :: { [string]: Rank }
 const NOT_ALLOWED = "Your rank can't do that."
@@ -258,6 +265,43 @@ function Module.addFunds(gang: Gang, amount: number): (Gang?, string?)
 	return new, nil
 end
 
+-- As much of the amount as they have.
+function Module.takeFunds(gang: Gang, amount: number): (Gang?, string?)
+	if gang.IsGone then
+		return nil, NOT_MEMBER
+	end
+	local new = copy(gang)
+	new.Funds = math.max(new.Funds - amount, 0)
+	return new, nil
+end
+
+-- Marks a gang that is about to be raided.
+function Module.beRaided(
+	gang: Gang,
+	now: number,
+	seconds: number,
+	safeSeconds: number
+): (Gang?, string?)
+	if gang.IsGone or not gang.Headquarters or now < (gang.SafeUntil or 0) then
+		return nil, "They can't be raided right now."
+	end
+	local new = copy(gang)
+	new.FrozenUntil = now + seconds
+	new.SafeUntil = now + safeSeconds
+	return new, nil
+end
+
+-- Marks a gang that starts a raid. It gives up its own safety.
+function Module.startRaid(gang: Gang, now: number, restSeconds: number): (Gang?, string?)
+	if gang.IsGone or not gang.Headquarters or now < (gang.RaidReadyAt or 0) then
+		return nil, "Your gang can't raid right now."
+	end
+	local new = copy(gang)
+	new.RaidReadyAt = now + restSeconds
+	new.SafeUntil = nil
+	return new, nil
+end
+
 -- Lets everyone from this rank up do something that was for other ranks before.
 function Module.setPermission(
 	gang: Gang,
@@ -366,7 +410,12 @@ local function moveItems(gang: Gang, items: { [string]: number }): ({ [string]: 
 end
 
 -- Counts each transfer once, however often it is tried.
-function Module.transfer(gang: Gang, userId: number, transfer: Transfer): (Gang?, string?)
+function Module.transfer(
+	gang: Gang,
+	userId: number,
+	transfer: Transfer,
+	now: number
+): (Gang?, string?)
 	if gang.LastTransfers[tostring(userId)] == transfer.Id then
 		return gang, nil
 	end
@@ -375,6 +424,8 @@ function Module.transfer(gang: Gang, userId: number, transfer: Transfer): (Gang?
 		return nil, "You aren't in that gang anymore."
 	elseif amount < 0 and not isAllowed(gang, userId, "Withdraw") then
 		return nil, NOT_ALLOWED
+	elseif amount < 0 and now < (gang.FrozenUntil or 0) then
+		return nil, "Nobody can take money out during a raid."
 	elseif items and not (gang.Headquarters and isAllowed(gang, userId, "UseStash")) then
 		return nil, NOT_ALLOWED
 	elseif gang.Funds + amount < 0 then

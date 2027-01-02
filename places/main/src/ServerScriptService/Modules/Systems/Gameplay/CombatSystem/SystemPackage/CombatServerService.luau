@@ -34,6 +34,7 @@ type Fighter = {
 	ArmorLost: number,
 	-- Who can't be hurt by this player for now, and until when.
 	Spared: { [Player]: number? },
+	KnockedOutAt: number,
 }
 
 -- Swings that arrive bunched up by a slow connection still count.
@@ -46,8 +47,6 @@ const SPARED_SECONDS = 180
 const FIGHT_SECONDS = 30
 
 local Module = {}
-
-Module.SparedSeconds = SPARED_SECONDS
 
 local config = nil :: Config?
 local fighters = {} :: { [Player]: Fighter? }
@@ -72,8 +71,14 @@ end
 local function getFighter(player: Player): Fighter
 	local fighter = fighters[player]
 	if not fighter then
-		fighter =
-			{ NextSwingAt = 0, ShieldEndsAt = 0, FoughtAt = -math.huge, ArmorLost = 0, Spared = {} }
+		fighter = {
+			NextSwingAt = 0,
+			ShieldEndsAt = 0,
+			FoughtAt = -math.huge,
+			ArmorLost = 0,
+			Spared = {},
+			KnockedOutAt = -math.huge,
+		}
 		fighters[player] = fighter
 	end
 	return fighter :: Fighter
@@ -99,9 +104,28 @@ local function isPeaceful(player: Player): boolean
 	return getConfig().IsPeaceful(player) and not Module:IsFighting(player)
 end
 
--- Whether other players can hurt them at all, somewhere that isn't safe.
-function Module:CanBeHurt(player: Player): boolean
-	return not isPeaceful(player) and os.clock() >= getFighter(player).ShieldEndsAt
+--[[
+	Why the player can't take part in what gangs fight over, or nil when they can. Whoever
+	takes part must be at risk: someone who can't be hurt could win anything unopposed.
+]]
+function Module:GetAbsence(player: Player): string?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local fighter = getFighter(player)
+	-- Whoever knocked them out can't hurt them before this.
+	local left = fighter.KnockedOutAt + SPARED_SECONDS - os.clock()
+	if left > 0 then
+		return `You were knocked out. You can join in again in {math.ceil(left)} s.`
+	elseif not humanoid or humanoid.Health <= 0 then
+		return "You're down."
+	elseif humanoid.SeatPart then
+		return "Get out of the vehicle to take part."
+	elseif isPeaceful(player) then
+		return "Turn on fights with players in Settings to take part."
+	elseif os.clock() < fighter.ShieldEndsAt then
+		return "You just got here. You can take part in a moment."
+	end
+	return nil
 end
 
 -- Why this player can't be hurt by the other, or nil when they can.
@@ -249,6 +273,7 @@ local function land(player: Player, character: Model, attack: CombatTypes.Attack
 		return
 	end
 	if isKnockout then
+		getFighter(victim).KnockedOutAt = os.clock()
 		getFighter(player).Spared[victim] = os.clock() + SPARED_SECONDS
 		getConfig().Notify(player, `👊 You knocked out {victim.DisplayName}.`)
 		getConfig().Notify(victim, `👊 {player.DisplayName} knocked you out.`)

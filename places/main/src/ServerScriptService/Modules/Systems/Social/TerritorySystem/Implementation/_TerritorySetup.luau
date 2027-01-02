@@ -40,8 +40,6 @@ local Module = {}
 local flags = {} :: { [string]: TerritoryFlag.Flag }
 local entries = {} :: { [string]: Configuration }
 local names = {} :: { [string]: string }
--- When someone who was knocked out counts again, in os.clock() time.
-local returnsAt = {} :: { [Player]: number? }
 
 local function isAtFlag(player: Player, id: string): boolean
 	local position = Reach.getPosition(player)
@@ -54,18 +52,12 @@ end
 -- Why a player at a flag can't take part, or nil when they can.
 local function getNote(player: Player, id: string): string?
 	local gang = GangServerService:GetGang(player)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local left = (returnsAt[player] or 0) - os.clock()
 	if not gang then
 		return "Only gangs can take it. Open Gang on your phone."
-	elseif humanoid and humanoid.SeatPart then
-		return "Get out of the vehicle to take part."
-	elseif left > 0 then
-		return `You were knocked out. You count again in {math.ceil(left)} s.`
-	elseif not CombatServerService:CanBeHurt(player) then
-		-- Or someone who can't be moved could hold the flag forever.
-		return "You count once fights are on in Settings, and a moment after you arrive."
+	end
+	local absence = CombatServerService:GetAbsence(player)
+	if absence then
+		return absence
 	end
 	local obstacle = TerritoryServerService:GetObstacle(id, gang.Id)
 	return obstacle and NOTES[obstacle]
@@ -190,15 +182,6 @@ function Module:Init()
 		task.spawn(function()
 			TerritoryServerService:FollowAsync(toGang(gang), gang.IsGone == true)
 		end)
-	end)
-	CombatServerService:ObserveHit(function(hit)
-		if hit.IsKnockout then
-			-- Until then, whoever knocked them out can't hurt them.
-			returnsAt[hit.Victim] = os.clock() + CombatServerService.SparedSeconds
-		end
-	end)
-	Players.PlayerRemoving:Connect(function(player)
-		returnsAt[player] = nil
 	end)
 end
 

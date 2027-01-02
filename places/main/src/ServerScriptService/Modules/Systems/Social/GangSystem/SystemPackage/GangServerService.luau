@@ -193,6 +193,16 @@ local function changeAsync(
 	return changed, problem, true
 end
 
+-- For other systems: changes a saved gang with a function of GangRules. Returns the gang as it
+-- is then, or nil and why not.
+function Module:ChangeAsync(
+	gangId: string,
+	change: (gang: Gang) -> (Gang?, string?)
+): (Gang?, string?)
+	local changed, problem = changeAsync(gangId, change)
+	return changed, problem
+end
+
 -- Gives a gang money from the game itself. Returns whether it arrived.
 function Module:AddFundsAsync(gangId: string, amount: number): boolean
 	return changeAsync(gangId, function(gang)
@@ -227,7 +237,7 @@ local function settleAsync(player: Player): string?
 		return SLOW_MONEY
 	end
 	local changed, problem, hasAnswer = changeAsync(transfer.GangId, function(gang)
-		return GangRules.transfer(gang, player.UserId, transfer)
+		return GangRules.transfer(gang, player.UserId, transfer, os.time())
 	end)
 	if not hasAnswer then
 		return SLOW_MONEY

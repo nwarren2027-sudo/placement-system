@@ -29,7 +29,7 @@ local function transfer(
 	items: { [string]: number }?
 ): (GangRules.Gang?, string?)
 	local change = { Id = id, GangId = from.Id, Amount = amount, Items = items }
-	return GangRules.transfer(from, userId, change)
+	return GangRules.transfer(from, userId, change, 0)
 end
 
 -- With a headquarters and no money left.
@@ -172,5 +172,27 @@ describe("GangRules", function()
 		expect(gang.Stash).toEqual({ Fish = 49 })
 		gang = transfer(gang, "t4", LEADER, 0, { Rope = 2, Fish = -1 }) :: GangRules.Gang
 		expect(gang.Stash).toEqual({ Fish = 48, Rope = 2 })
+	end)
+
+	it("keeps a raided gang safe, and its money in place while the raid lasts", function()
+		gang = transfer(gang, "start", LEADER, 1000) :: GangRules.Gang
+		buyBuilding()
+		local raided = GangRules.beRaided(gang, 100, 60, 500) :: GangRules.Gang
+		local out = { Id = "out", GangId = gang.Id, Amount = -10 }
+
+		expect(isRefused(GangRules.beRaided(raided, 599, 60, 500))).toBe(true)
+		expect(isRefused(GangRules.beRaided(raided, 600, 60, 500))).toBe(false)
+		expect(isRefused(GangRules.transfer(raided, LEADER, out, 159))).toBe(true)
+		expect(isRefused(GangRules.transfer(raided, LEADER, out, 160))).toBe(false)
+	end)
+
+	it("makes a gang wait between raids, and gives up its own safety for one", function()
+		buyBuilding()
+		local raided = GangRules.beRaided(gang, 100, 60, 500) :: GangRules.Gang
+
+		local raiding = GangRules.startRaid(raided, 200, 300) :: GangRules.Gang
+
+		expect(isRefused(GangRules.startRaid(raiding, 499, 300))).toBe(true)
+		expect(isRefused(GangRules.beRaided(raiding, 200, 60, 500))).toBe(false)
 	end)
 end)

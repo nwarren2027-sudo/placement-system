@@ -30,6 +30,9 @@ const PoliceUnits = require("./PoliceUnits")
 const PrisonCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/PrisonSystem/Implementation/PrisonCatalog"
 )
+const RaidServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Social/RaidSystem/SystemPackage/RaidServerService"
+)
 const RobberyServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/RobberySystem/SystemPackage/RobberyServerService"
 )
@@ -99,6 +102,7 @@ local function onHit(hit: CombatServerService.Hit)
 	local isFairGame = WantedServerService:GetLevel(victim) > 0
 		or RobberyServerService:IsRobbing(victim)
 		-- Both gangs chose to fight over the flag.
+		or RaidServerService:AreOpponents(attacker, victim)
 		or flag ~= nil and TerritoryServerService:GetContested(attacker) == flag
 	if startedBy == attacker and not isFairGame then
 		reportAt(

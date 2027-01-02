@@ -14,6 +14,11 @@ const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const PhoneClientService = require(
 	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/PhoneClientService"
 )
+const RaidClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Social/RaidSystem/SystemPackage/RaidClientService"
+)
+const RaidRules =
+	require("@game/ServerScriptService/Modules/Systems/Social/RaidSystem/SystemPackage/RaidRules")
 const TerritoryCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Social/TerritorySystem/Implementation/TerritoryCatalog"
 )
@@ -26,7 +31,7 @@ const TerritoryRules = require(
 const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatMoney")
 
 const PANEL_SIZE = Vector2.new(660, 400)
-const TAB_WIDTH, TAB_HEIGHT = 150, 48
+const TAB_WIDTH, TAB_HEIGHT = 150, 46
 const PAGE_X, PAGE_WIDTH = 176, 472
 const ROW_HEIGHT = 46
 const TILE, EMBLEM_WIDTH = 50, 70
@@ -40,6 +45,7 @@ const PERMISSION_TEXTS = {
 	Withdraw = { Title = "Take money out", Short = "money" },
 	UseStash = { Title = "Use the stash", Short = "stash" },
 	Upgrade = { Title = "Buy upgrades", Short = "upgrades" },
+	Raid = { Title = "Start raids", Short = "raids" },
 } :: { [string]: { Title: string, Short: string } }
 
 type Page =
@@ -47,6 +53,7 @@ type Page =
 	| "Money"
 	| "Headquarters"
 	| "Territory"
+	| "Raids"
 	| "Look"
 	| "Start"
 	| "Invitations"
@@ -132,6 +139,9 @@ local function buildAsync()
 	local function show(newPage: Page)
 		page = newPage
 		render()
+		if newPage == "Raids" then
+			RaidClientService:RequestRivals()
+		end
 	end
 
 	local function addList(height: number): ScrollingFrame
@@ -652,6 +662,52 @@ local function buildAsync()
 		)
 	end
 
+	local function renderRaids(gang: GangRules.Gang, mine: GangRules.Member)
+		local list = addList(322)
+		local safe = math.ceil(((gang.SafeUntil or 0) - workspace:GetServerTimeNow()) / 60)
+		local title, detail = "Your gang can be raided", "Only while one of you is in the game"
+		if not gang.Headquarters then
+			title, detail = "Get a headquarters first", "Without one you can't raid or be raided"
+		elseif safe > 0 then
+			title, detail = `Your gang is safe for {safe} min`, "Starting a raid ends that"
+		end
+		Panel.createRow(list, 0, title, detail, {})
+		Panel.createRow(
+			list,
+			1,
+			`Steal up to {RaidRules.Crates} crates from a rival`,
+			`Each is worth 2% of their money, {formatMoney(RaidRules.getCrateValue(math.huge))} at most`,
+			{}
+		)
+		local canRaid = GangRules.can(gang, mine.Rank, "Raid")
+		local rivals = RaidClientService:GetRivals()
+		if #rivals == 0 then
+			Panel.createRow(list, 2, "No rivals here", "Gangs with a headquarters show up here", {})
+		end
+		for index, rival in rivals do
+			local order = 1 + index
+			local people = if rival.People == 1 then "1 person" else `{rival.People} people`
+			Panel.createRow(
+				list,
+				order,
+				`{rival.Emblem} {rival.Name}`,
+				rival.Problem or `{people} here  ·  {rival.Headquarters}`,
+				if canRaid and not rival.Problem
+					then {
+						{
+							Text = "Raid",
+							OnPressed = function()
+								confirmIn(list, `{order}Raid`, function()
+									RaidClientService:Raid(rival.Id)
+								end)
+							end,
+						},
+					}
+					else {}
+			)
+		end
+	end
+
 	local function renderLook(gang: GangRules.Gang)
 		look.Emblem, look.Color = gang.Emblem, gang.Color
 		addLookPicker(66, function()
@@ -733,6 +789,7 @@ local function buildAsync()
 			{ Page = "Money" :: Page, Text = "Money" },
 			{ Page = "Headquarters" :: Page, Text = "HQ" },
 			{ Page = "Territory" :: Page, Text = "Territory" },
+			{ Page = "Raids" :: Page, Text = "Raids" },
 		}
 		local canChangeLook = GangRules.can(gang, mine.Rank, "ChangeLook")
 		if canChangeLook then
@@ -757,6 +814,8 @@ local function buildAsync()
 			renderHeadquarters(gang, mine)
 		elseif page == "Territory" then
 			renderTerritory(gang)
+		elseif page == "Raids" then
+			renderRaids(gang, mine)
 		elseif page == "Money" then
 			renderMoney(gang, mine)
 		else
@@ -790,6 +849,16 @@ local function buildAsync()
 		view = GangClientService:GetView()
 		if panel:IsOpen() then
 			render()
+		end
+	end)
+	RaidClientService:ObserveRivals(function()
+		if page == "Raids" and panel:IsOpen() then
+			render()
+		end
+	end)
+	RaidClientService:ObserveRaid(function()
+		if page == "Raids" and panel:IsOpen() then
+			RaidClientService:RequestRivals()
 		end
 	end)
 	TerritoryClientService:ObserveHolders(function()
