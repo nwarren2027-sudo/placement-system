@@ -20,7 +20,6 @@ const SHARED_CARS = {
 }
 -- Toward the avenue at the street's west end.
 const HEADING = Vector3.new(-102, 0, -16)
-const WHEEL_MODEL = "CarWhite"
 const USE_DISTANCE = 13
 const RETURN_SECONDS = 120
 const CHECK_SECONDS = 2
@@ -88,9 +87,10 @@ function Module:Init()
 		GetDefinition = function(id)
 			return VehicleCatalog.Vehicles[id]
 		end,
-		GetTemplates = function(id)
-			return getModel(VehicleCatalog.Vehicles[id].Model), getModel(WHEEL_MODEL)
+		GetTemplate = function(id)
+			return getModel(VehicleCatalog.Vehicles[id].Model)
 		end,
+		DefaultWheels = VehicleCatalog.DefaultWheels,
 	})
 	InteractionServerService:Register("Vehicle", {
 		ActionText = "Get in",

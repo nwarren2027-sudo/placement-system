@@ -14,7 +14,22 @@ export type Profile = {
 		Equipped: { [string]: string },
 		Storage: { [string]: number },
 	},
-	Vehicles: { Owned: { [string]: { Model: string } } },
+	Vehicles: {
+		Owned: {
+			[string]: {
+				Model: string,
+				-- Ids from TuningCatalog, and upgrade levels. Missing means as new.
+				Paint: string?,
+				Wheels: string?,
+				Rims: string?,
+				Glow: string?,
+				Engine: number?,
+				Brakes: number?,
+				Tires: number?,
+				Condition: number?,
+			},
+		},
+	},
 	Properties: { Owned: { [string]: { AcquiredAt: number } } },
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },

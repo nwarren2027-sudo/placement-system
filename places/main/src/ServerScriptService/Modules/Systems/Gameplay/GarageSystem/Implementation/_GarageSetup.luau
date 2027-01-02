@@ -13,6 +13,9 @@ const GarageServerService = require("../SystemPackage/GarageServerService")
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
+const TuningCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/TuningSystem/Implementation/TuningCatalog"
+)
 const VehicleCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/VehicleSystem/Implementation/VehicleCatalog"
 )
@@ -83,11 +86,14 @@ local function findSpot(near: Vector3): CFrame?
 	return nil
 end
 
-local function spawnCar(player: Player, modelId: string, near: Vector3): Model?
-	local frame = findSpot(near)
-	local model = frame and VehicleServerService:Spawn(modelId, frame)
+local function spawnCar(player: Player, car: GarageServerService.Car, frame: CFrame): Model?
+	local look, wheelsFrom = TuningCatalog.getLook(car)
+	local model = VehicleServerService:Spawn(car.Model, frame, look, wheelsFrom)
 	if not model then
 		return nil
+	end
+	for name, value in TuningCatalog.getTuning(car) :: { [string]: number } do
+		model:SetAttribute(name, value)
 	end
 	model:SetAttribute("Interaction", "OwnedVehicle")
 	model:SetAttribute("ObjectText", `{player.DisplayName}'s {model.Name}`)
@@ -113,6 +119,7 @@ function Module:Init()
 		GetName = function(modelId)
 			return VehicleCatalog.Vehicles[modelId].Name
 		end,
+		FindSpot = findSpot,
 		Spawn = spawnCar,
 		Remove = function(model)
 			VehicleServerService:Remove(model)

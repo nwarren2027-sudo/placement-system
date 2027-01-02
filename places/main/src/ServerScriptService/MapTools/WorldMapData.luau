@@ -132,7 +132,8 @@ function Module.getSourceAsync(root: Instance): string
 	local placed = {} :: { [string]: { Vector3 }? }
 	local function addPlace(label: string, kind: string, position: Vector3)
 		-- A name in several spots is one building with several counters, except for these.
-		local spacing = if kind == "ATM" or kind == "Garage" then REPEAT_SPACING else 300
+		local isRepeated = kind == "ATM" or kind == "Garage" or kind == "Repair"
+		local spacing = if isRepeated then REPEAT_SPACING else 300
 		local others: { Vector3 } = placed[label] or {}
 		placed[label] = others
 		for _, other in others do
@@ -168,6 +169,8 @@ function Module.getSourceAsync(root: Instance): string
 			addPlace("ATM", "ATM", (item :: Model):GetPivot().Position)
 		elseif kind == "Garage" then
 			addPlace("Garage", "Garage", (item :: Model):GetPivot().Position)
+		elseif kind == "Service" then
+			addPlace("Car service", "Repair", (item :: Model):GetPivot().Position)
 		elseif kind == "Register" then
 			local building = item:FindFirstAncestorWhichIsA("Model")
 			while building and not ShopCatalog.Shops[building.Name] do

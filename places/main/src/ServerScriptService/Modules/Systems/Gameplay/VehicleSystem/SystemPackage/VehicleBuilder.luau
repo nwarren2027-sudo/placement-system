@@ -5,6 +5,7 @@
 	and wheels that can turn. The model's pivot is on the ground and its front faces -Z.
 ]]
 
+const VehicleLook = require("./VehicleLook")
 const VehiclePhysics = require("./VehiclePhysics")
 
 export type Definition = {
@@ -18,10 +19,9 @@ export type Definition = {
 	-- Where the roof starts and ends, along Z.
 	Cabin: NumberRange,
 	-- For models whose wheels are part of the body: where to put turning ones over them.
-	WheelSpots: { FrontZ: number, RearZ: number, Side: number, Radius: number }?,
+	WheelSpots: VehicleLook.WheelSpots?,
 }
 
-const WHEEL_REACH = 1.6
 const DISC_COLOR = Color3.fromRGB(24, 24, 26)
 
 local Module = {}
@@ -45,10 +45,6 @@ local function weld(part: BasePart, to: BasePart)
 	joint.Part0 = to
 	joint.Part1 = part
 	joint.Parent = part
-end
-
-local function isWheelPart(part: BasePart): boolean
-	return part.Name == "tire" or string.find(part.Name, "_wheel") ~= nil
 end
 
 -- Springs, door linings, and other parts that can't be seen from outside.
@@ -75,38 +71,26 @@ local function measure(model: Model): Vector3
 	return reach * Vector3.new(2, 1, 2)
 end
 
--- Copies the corner wheels of another model onto a body whose own wheels can't turn.
-local function addWheels(
-	model: Model,
-	from: Model,
-	spots: { FrontZ: number, RearZ: number, Side: number, Radius: number }
-)
-	local pivot, fromPivot = model:GetPivot(), from:GetPivot()
-	for _, source in from:GetDescendants() do
-		if not source:IsA("MeshPart") or not isWheelPart(source) then
-			continue
-		end
-		local place = fromPivot:ToObjectSpace(source.CFrame)
-		for _, tire in from:GetDescendants() do
-			if not tire:IsA("BasePart") or tire.Name ~= "tire" then
-				continue
-			end
-			local tirePlace = fromPivot:PointToObjectSpace(tire.Position)
-			if (tirePlace - place.Position).Magnitude > WHEEL_REACH then
-				continue
-			end
-			local scale = spots.Radius * 2 / tire.Size.Y
-			local spot = Vector3.new(
-				math.sign(tirePlace.X) * spots.Side,
-				spots.Radius,
-				if tirePlace.Z < 0 then spots.FrontZ else spots.RearZ
-			)
-			local copy = source:Clone()
-			copy.Size *= scale
-			copy.CFrame = pivot * (place.Rotation + spot + (place.Position - tirePlace) * scale)
-			copy.Parent = model
-		end
+-- Light strips along both sides, and their glow on the road.
+local function addGlow(model: Model, chassis: BasePart, color: Color3)
+	for _, side in { -1, 1 } do
+		local size = Vector3.new(0.15, 0.15, chassis.Size.Z * 0.38)
+		local strip = createHidden("Part", "GlowStrip", size, model)
+		strip.Color = color
+		strip.Material = Enum.Material.Neon
+		strip.Transparency = 0
+		strip.CFrame = chassis.CFrame
+			* CFrame.new(side * (chassis.Size.X / 2 - 0.5), -chassis.Size.Y / 2, 0)
+		weld(strip, chassis)
 	end
+	local attachment = Instance.new("Attachment")
+	attachment.Position = Vector3.yAxis * (-chassis.Size.Y / 2 - 0.4)
+	attachment.Parent = chassis
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Brightness = 3
+	light.Range = 13
+	light.Parent = attachment
 end
 
 -- A dark disc behind a borrowed wheel's spokes, which hides the body's own wheel.
@@ -123,7 +107,7 @@ local function rigWheels(model: Model, chassis: BasePart, isBorrowed: boolean)
 	local pivot = model:GetPivot()
 	local wheelParts, tires = {}, {}
 	for _, part in model:GetDescendants() do
-		if part:IsA("MeshPart") and isWheelPart(part) then
+		if part:IsA("MeshPart") and VehicleLook.isWheelPart(part) then
 			table.insert(wheelParts, part)
 			if part.Name == "tire" then
 				table.insert(tires, part)
@@ -147,7 +131,7 @@ local function rigWheels(model: Model, chassis: BasePart, isBorrowed: boolean)
 			addDisc(model, hub, math.sign(place.X), tire.Size.Y / 2)
 		end
 		for _, part in wheelParts do
-			if (part.Position - tire.Position).Magnitude <= WHEEL_REACH then
+			if (part.Position - tire.Position).Magnitude <= VehicleLook.WheelReach then
 				weld(part, hub)
 			end
 		end
@@ -158,7 +142,12 @@ end
 	Builds a car at the template's own position. Its chassis is anchored: whoever spawns
 	it lets go once someone drives.
 ]]
-function Module.build(definition: Definition, template: Model, wheelSource: Model): Model
+function Module.build(
+	definition: Definition,
+	template: Model,
+	wheelSource: Model,
+	look: VehicleLook.Look
+): Model
 	local pivot = template:GetPivot()
 	local model = Instance.new("Model")
 	model.Name = definition.Name
@@ -170,9 +159,7 @@ function Module.build(definition: Definition, template: Model, wheelSource: Mode
 		end
 	end
 	local size = measure(model)
-	if definition.WheelSpots then
-		addWheels(model, wheelSource, definition.WheelSpots)
-	end
+	VehicleLook.dress(model, definition.WheelSpots, look, wheelSource)
 
 	local bodyHeight = definition.WindowHeight - definition.FloorHeight
 	-- The mirrors stick out past the body.
@@ -208,9 +195,12 @@ function Module.build(definition: Definition, template: Model, wheelSource: Mode
 	push.Parent, twist.Parent = chassis, chassis
 
 	rigWheels(model, chassis, definition.WheelSpots ~= nil)
+	if look.Glow then
+		addGlow(model, chassis, look.Glow)
+	end
 	for _, part in model:GetDescendants() do
 		if part:IsA("MeshPart") then
-			if not isWheelPart(part) then
+			if not VehicleLook.isWheelPart(part) then
 				weld(part, chassis)
 			end
 			part.Anchored = false

@@ -12,7 +12,9 @@ const GarageNetwork = require("./GarageNetwork")
 const RateLimiter = require("@game/ServerScriptService/Modules/Utilities/RateLimiter")
 const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 
-export type Owned = { [string]: { Model: string }? }
+-- One saved car. Other systems keep their own fields on it, such as its paint.
+export type Car = { Model: string, [string]: any }
+export type Owned = { [string]: Car? }
 export type Dealer = { Name: string, Prices: { [string]: number? } }
 export type Role = "Driver" | "Passenger"
 export type Config = {
@@ -27,9 +29,9 @@ export type Config = {
 		deliver: () -> (boolean, string?)
 	) -> (boolean, string?),
 	GetName: (modelId: string) -> string,
-	-- Puts the player's car on a free spot by the dealer or garage at this position, or
-	-- returns nil when there is none.
-	Spawn: (player: Player, modelId: string, near: Vector3) -> Model?,
+	-- A free spot by the dealer or garage at this position, or nil when there is none.
+	FindSpot: (near: Vector3) -> CFrame?,
+	Spawn: (player: Player, car: Car, frame: CFrame) -> Model?,
 	-- Takes a car away, letting out whoever is in it.
 	Remove: (model: Model) -> (),
 	-- Whether a car is somewhere it can't be driven from, such as the sea floor.
@@ -115,6 +117,26 @@ local function putAway(player: Player)
 	end
 end
 
+-- Puts a car in the world in place of the one the player has out.
+local function place(
+	player: Player,
+	carId: string,
+	car: Car,
+	frame: CFrame,
+	isLocked: boolean
+): boolean
+	local model = getConfig().Spawn(player, car, frame)
+	if not model then
+		return false
+	end
+	putAway(player)
+	model:SetAttribute(OWNER_ATTRIBUTE, player.UserId)
+	model:SetAttribute(LOCKED_ATTRIBUTE, isLocked)
+	carsOut[player] = { Id = carId, Model = model }
+	Module:Refresh(player)
+	return true
+end
+
 local function bringOut(player: Player, carId: string, near: Vector3): (boolean, string?)
 	local settings = getConfig()
 	local owned = settings.GetOwned(player)
@@ -122,16 +144,46 @@ local function bringOut(player: Player, carId: string, near: Vector3): (boolean,
 	if not car then
 		return false, nil
 	end
-	local model = settings.Spawn(player, car.Model, near)
-	if not model then
+	local frame = settings.FindSpot(near)
+	if not frame then
 		return false, "There's no free parking space here."
 	end
-	putAway(player)
-	model:SetAttribute(OWNER_ATTRIBUTE, player.UserId)
-	model:SetAttribute(LOCKED_ATTRIBUTE, true)
-	carsOut[player] = { Id = carId, Model = model }
-	Module:Refresh(player)
+	if not place(player, carId, car, frame, true) then
+		return false, "That car isn't available right now."
+	end
 	return true, nil
+end
+
+--[[
+	The saved record and the model of the car the player has out, or nil when there is none
+	or it can't be changed.
+]]
+function Module:GetCarOut(player: Player): (Car?, Model?)
+	local out = carsOut[player]
+	local owned = out and getConfig().GetOwned(player)
+	local car = out and owned and owned[out.Id]
+	if not out or not car then
+		return nil, nil
+	end
+	return car, out.Model
+end
+
+function Module:GetPlayersWithCarOut(): { Player }
+	local players = {}
+	for player in carsOut do
+		table.insert(players, player)
+	end
+	return players
+end
+
+-- Makes the car the player has out again, where it stands, after its record changed.
+function Module:Rebuild(player: Player)
+	local out = carsOut[player]
+	local car, model = Module:GetCarOut(player)
+	if out and car and model then
+		local isLocked = model:GetAttribute(LOCKED_ATTRIBUTE) == true
+		place(player, out.Id, car, model:GetPivot(), isLocked)
+	end
 end
 
 --[[

@@ -6,6 +6,7 @@ const HudClientService = require(
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const VehicleCatalog = require("./VehicleCatalog")
 const VehicleClientService = require("../SystemPackage/VehicleClientService")
+const VehiclePhysics = require("../SystemPackage/VehiclePhysics")
 
 const MPH_PER_SPEED = 0.626
 const UPDATE_SECONDS = 1 / 15
@@ -17,7 +18,7 @@ local function showSpeedAsync()
 	local cluster = HudClientService:CreateCluster(
 		"Speed",
 		Vector2.new(0.5, 1),
-		Vector2.new(110, 34),
+		Vector2.new(170, 34),
 		Vector2.new(0, -26)
 	)
 	cluster.BackgroundColor3 = Panel.PanelColor
@@ -28,16 +29,25 @@ local function showSpeedAsync()
 		local speed = VehicleClientService:GetSpeed()
 		cluster.Visible = speed ~= nil
 		if speed then
-			label.Text = `{math.round(speed * MPH_PER_SPEED)} mph`
+			local model = VehicleClientService:GetModel()
+			local condition = model and model:GetAttribute("Condition")
+			local speedText = `{math.round(speed * MPH_PER_SPEED)} mph`
+			label.Text = if condition then `{speedText}   🔧 {condition}%` else speedText
 		end
 		task.wait(UPDATE_SECONDS)
 	end
 end
 
 function Module:Init()
-	VehicleClientService:Configure(function(id)
+	VehicleClientService:Configure(function(id, model)
 		local vehicle = VehicleCatalog.Vehicles[id]
-		return vehicle and vehicle.Handling
+		return vehicle
+			and VehiclePhysics.tune(vehicle.Handling, {
+				Engine = (model:GetAttribute("Engine") or 0) :: number,
+				Brakes = (model:GetAttribute("Brakes") or 0) :: number,
+				Tires = (model:GetAttribute("Tires") or 0) :: number,
+				Condition = (model:GetAttribute("Condition") or 100) :: number,
+			})
 	end)
 	task.spawn(showSpeedAsync)
 end

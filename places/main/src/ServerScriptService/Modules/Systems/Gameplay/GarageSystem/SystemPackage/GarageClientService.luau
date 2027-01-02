@@ -3,7 +3,7 @@
 const GarageNetwork = require("./GarageNetwork")
 
 export type State = {
-	Owned: { [string]: { Model: string } },
+	Owned: { [string]: { Model: string, [string]: any } },
 	OutId: string?,
 	IsLocked: boolean,
 }

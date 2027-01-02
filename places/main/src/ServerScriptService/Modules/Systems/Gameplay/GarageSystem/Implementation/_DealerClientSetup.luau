@@ -1,7 +1,6 @@
 --!strict
 
-const ReplicatedStorage = game:GetService("ReplicatedStorage")
-
+const CarView = require("./CarView")
 const CurrencyClientService = require(
 	"@game/ServerScriptService/Modules/Systems/Economy/CurrencySystem/SystemPackage/CurrencyClientService"
 )
@@ -19,7 +18,6 @@ const DETAIL_WIDTH = PANEL_SIZE.X - DETAIL_X - 12
 const PREVIEW_HEIGHT = 158
 -- A second press buys, so that one stray tap can't spend a fortune.
 const CONFIRM_SECONDS = 4
-const VIEW_DIRECTION = Vector3.new(-0.75, 0.35, -1).Unit
 -- Each bar is full at this value, a little above the fastest car's.
 const STATS = {
 	{ Name = "Top speed", Key = "TopSpeed", Full = 180 },
@@ -29,33 +27,12 @@ const STATS = {
 
 local Module = {}
 
-local function showPicture(view: ViewportFrame, modelId: string)
-	view:ClearAllChildren()
-	local previews = ReplicatedStorage:FindFirstChild("VehiclePreviews")
-	local source = previews and previews:FindFirstChild(modelId)
-	if not source then
-		return
-	end
-	local model = source:Clone() :: Model
-	model:PivotTo(CFrame.identity)
-	model.Parent = view
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 24
-	local middle = Vector3.yAxis * 2.6
-	camera.CFrame = CFrame.lookAt(middle + VIEW_DIRECTION * 30, middle)
-	camera.Parent = view
-	view.CurrentCamera = camera
-end
-
 local function createDetail(root: Instance): (modelId: string, price: number) -> ()
-	local preview = Panel.create("ViewportFrame", {
-		Position = UDim2.fromOffset(DETAIL_X, 58),
-		Size = UDim2.fromOffset(DETAIL_WIDTH, PREVIEW_HEIGHT),
-		BackgroundColor3 = Panel.TileColor,
-		Ambient = Color3.fromRGB(170, 170, 170),
-		LightDirection = Vector3.new(0.6, -1, 0.8),
-	}, root)
-	Panel.create("UICorner", {}, preview)
+	local preview = CarView.create(
+		UDim2.fromOffset(DETAIL_X, 58),
+		UDim2.fromOffset(DETAIL_WIDTH, PREVIEW_HEIGHT),
+		root
+	)
 	local nameLabel = Panel.createLabel({
 		Position = UDim2.fromOffset(DETAIL_X + 10, 62),
 		Size = UDim2.fromOffset(DETAIL_WIDTH - 20, 24),
@@ -107,7 +84,7 @@ local function createDetail(root: Instance): (modelId: string, price: number) ->
 		shownId, shownPrice, confirmUntil = modelId, price, 0
 		renderButton()
 		nameLabel.Text = `{vehicle.Name}, {#vehicle.Seats} seats`
-		showPicture(preview, modelId)
+		CarView.show(preview, modelId, {})
 		for index, stat in STATS do
 			bars[index].Size = UDim2.fromScale(vehicle.Handling[stat.Key] / stat.Full, 1)
 		end

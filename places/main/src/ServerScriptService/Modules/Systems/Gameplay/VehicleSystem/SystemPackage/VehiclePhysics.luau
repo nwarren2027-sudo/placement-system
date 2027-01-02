@@ -37,6 +37,8 @@ export type Car = {
 	Twist: Torque,
 	Handling: Handling,
 }
+-- Upgrade levels count from 0. Condition goes from 100 down to 0.
+export type Tuning = { Engine: number, Brakes: number, Tires: number, Condition: number }
 export type Input = { Throttle: number, Steer: number, IsParking: boolean }
 
 -- How far a wheel can rise above its usual place, which is also how tall a curb it can climb.
@@ -56,6 +58,11 @@ const PUSH_HEIGHT = 0.75
 const SIDE_STIFFNESS = 0.3
 -- How quickly a car stops tumbling in the air, as a share of its spin each second.
 const AIR_STEADINESS = 4
+
+-- What each upgrade level adds, as a share.
+const ENGINE_STEP, TOP_SPEED_STEP, BRAKES_STEP, TIRES_STEP = 0.1, 0.05, 0.12, 0.06
+-- A car in worse condition than this loses power, down to a share of it. It always still drives.
+const WORN_CONDITION, WORN_POWER = 60, 0.45
 
 const Module = {}
 
@@ -101,6 +108,18 @@ function Module.read(model: Model, handling: Handling): Car?
 		Twist = twist,
 		Handling = handling,
 	}
+end
+
+-- How a car handles with its upgrades and in its condition.
+function Module.tune(handling: Handling, tuning: Tuning): Handling
+	local health = math.clamp(tuning.Condition / WORN_CONDITION, 0, 1)
+	local power = math.lerp(WORN_POWER, 1, health)
+	local tuned = table.clone(handling)
+	tuned.Acceleration *= (1 + tuning.Engine * ENGINE_STEP) * power
+	tuned.TopSpeed *= (1 + tuning.Engine * TOP_SPEED_STEP) * power
+	tuned.Braking *= 1 + tuning.Brakes * BRAKES_STEP
+	tuned.Grip *= 1 + tuning.Tires * TIRES_STEP
+	return tuned
 end
 
 --[[

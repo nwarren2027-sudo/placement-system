@@ -85,12 +85,14 @@ describe("GarageServerService", function()
 			GetName = function(modelId)
 				return modelId
 			end,
-			Spawn = function(_, modelId): Model?
-				if not hasSpace then
-					return nil
-				end
+			FindSpot = function(): CFrame?
+				return if hasSpace then CFrame.identity else nil
+			end,
+			Spawn = function(_, car, frame): Model?
 				local model = Instance.new("Model")
-				model.Name = modelId
+				model.Name = car.Model
+				model.WorldPivot = frame
+				model:SetAttribute("Paint", car.Paint)
 				street[model] = true
 				return model
 			end,
@@ -197,6 +199,22 @@ describe("GarageServerService", function()
 		expect(GarageServerService:GetRole(other, car)).toBeNil()
 		GarageServerService:ToggleLock(owner)
 		expect(GarageServerService:GetRole(other, car)).toBe("Passenger")
+	end)
+
+	it("shows a changed car where it stood, still unlocked", function()
+		local player = createPlayer(0)
+		local old, carId = bringOut(player, "Sedan")
+		old:PivotTo(CFrame.new(40, 0, 8))
+		GarageServerService:ToggleLock(player)
+		saves[player].Owned[carId].Paint = "Red"
+
+		GarageServerService:Rebuild(player)
+
+		local models = getStreet()
+		expect(#models).toBe(1)
+		expect(models[1]:GetAttribute("Paint")).toBe("Red")
+		expect(models[1]:GetPivot().Position).toBe(Vector3.new(40, 0, 8))
+		expect(models[1]:GetAttribute("IsLocked")).toBe(false)
 	end)
 
 	it("returns a sunken car to the garage", function()

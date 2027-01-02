@@ -34,6 +34,23 @@ describe("VehiclePhysics", function()
 		expect(acceleration).toBeCloseTo(row.expected)
 	end)
 
+	it("drives better with upgrades, worse when worn, and still moves when wrecked", function()
+		const stock = { Engine = 0, Brakes = 0, Tires = 0, Condition = 100 }
+		const best = { Engine = 3, Brakes = 3, Tires = 3, Condition = 100 }
+		const wrecked = { Engine = 0, Brakes = 0, Tires = 0, Condition = 0 }
+
+		const upgraded = VehiclePhysics.tune(HANDLING, best)
+		const slow = VehiclePhysics.tune(HANDLING, wrecked)
+
+		expect(VehiclePhysics.tune(HANDLING, stock)).toEqual(HANDLING)
+		for _, key in { "Acceleration", "TopSpeed", "Braking", "Grip" } do
+			expect((upgraded :: any)[key]).toBeGreaterThan((HANDLING :: any)[key])
+		end
+		expect(slow.TopSpeed).toBeLessThan(HANDLING.TopSpeed)
+		expect(slow.TopSpeed).toBeGreaterThan(20)
+		expect(slow.Acceleration).toBeGreaterThan(0)
+	end)
+
 	it("slows a car down when no pedal is pressed", function()
 		expect(VehiclePhysics.getAcceleration(HANDLING, 50, 0)).toBeLessThan(0)
 		expect(VehiclePhysics.getAcceleration(HANDLING, -20, 0)).toBeGreaterThan(0)

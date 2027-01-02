@@ -32,6 +32,7 @@ const ICONS = {
 	Bank = "🏦",
 	Food = "🍔",
 	Garage = "🅿",
+	Repair = "🔧",
 	Service = "🏢",
 	Shop = "🛍",
 	Sight = "⭐",
@@ -40,6 +41,7 @@ const ICONS = {
 const KIND_SPANS = {
 	ATM = 2000,
 	Garage = 2600,
+	Repair = 2600,
 	Food = 2600,
 	Shop = 2600,
 	Sight = 9000,
@@ -50,7 +52,7 @@ const KIND_SPANS = {
 }
 const NAME_SPAN = 1300
 -- There are many of these, all alike, so the list shows the nearest one and the map no names.
-const REPEATED_KINDS = { ATM = true, Garage = true } :: { [string]: boolean? }
+const REPEATED_KINDS = { ATM = true, Garage = true, Repair = true } :: { [string]: boolean? }
 
 local Module = {}
 
@@ -93,7 +95,10 @@ local function addLabels(map: MapView.MapView)
 	for _, place in data.Places do
 		local position = Vector2.new(place.X, place.Z)
 		local span = KIND_SPANS[place.Kind]
-		map:SetMarker(createIcon(ICONS[place.Kind] or "•", 16, 2), position, { MaxSpan = span })
+		-- Car service shares its spot with the gas station's store.
+		local zIndex = if place.Kind == "Repair" then 3 else 2
+		local icon = createIcon(ICONS[place.Kind] or "•", 16, zIndex)
+		map:SetMarker(icon, position, { MaxSpan = span })
 		if not REPEATED_KINDS[place.Kind] then
 			local name = createIcon(place.Name, 13, 2)
 			-- Hangs below its icon.

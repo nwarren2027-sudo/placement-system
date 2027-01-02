@@ -5,12 +5,15 @@ const Players = game:GetService("Players")
 const RunService = game:GetService("RunService")
 
 const VehicleBuilder = require("./VehicleBuilder")
+const VehicleLook = require("./VehicleLook")
 const VehiclePhysics = require("./VehiclePhysics")
 
 export type Config = {
 	GetDefinition: (id: string) -> VehicleBuilder.Definition?,
-	-- The model to build it from, and the model whose wheels to borrow.
-	GetTemplates: (id: string) -> (Model?, Model?),
+	-- The model of a car to build from.
+	GetTemplate: (id: string) -> Model?,
+	-- The car whose wheels those without their own wear.
+	DefaultWheels: string,
 }
 type Vehicle = {
 	Car: VehiclePhysics.Car,
@@ -119,19 +122,26 @@ end
 
 --[[
 	Makes a car, parked at a place on the ground with its front toward the frame's look
-	direction. Returns nil when there is no such car.
+	direction. Returns nil when there is no such car. wheelsFrom is the car whose wheels to
+	put on it.
 ]]
-function Module:Spawn(id: string, frame: CFrame): Model?
+function Module:Spawn(
+	id: string,
+	frame: CFrame,
+	look: VehicleLook.Look?,
+	wheelsFrom: string?
+): Model?
 	if not config then
 		error("VehicleServerService:Configure must be called first")
 	end
 	local definition = config.GetDefinition(id)
-	local template, wheelSource = config.GetTemplates(id)
+	local template = config.GetTemplate(id)
+	local wheelSource = config.GetTemplate(wheelsFrom or config.DefaultWheels)
 	if not definition or not template or not wheelSource then
 		warn(`[Vehicle] There is no model for {id}`)
 		return nil
 	end
-	local model = VehicleBuilder.build(definition, template, wheelSource)
+	local model = VehicleBuilder.build(definition, template, wheelSource, look or {})
 	local car = VehiclePhysics.read(model, definition.Handling)
 	if not car then
 		error(`{id} was built without a chassis`)

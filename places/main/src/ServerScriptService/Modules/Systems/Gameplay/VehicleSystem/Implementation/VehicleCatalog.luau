@@ -3,6 +3,9 @@
 -- Speeds are in studs per second, which is close to km/h.
 local Module = {}
 
+-- The car whose wheels go on those that have none of their own.
+Module.DefaultWheels = "Sports"
+
 -- Model is the name in MapTools.Props.
 Module.Vehicles = {
 	Sports = {

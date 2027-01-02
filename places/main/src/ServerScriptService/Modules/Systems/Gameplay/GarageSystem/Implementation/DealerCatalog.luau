@@ -21,6 +21,17 @@ Module.Dealers = {
 	["Bayline Motors"] = BAYLINE,
 } :: { [string]: Prices? }
 
+-- What a car costs new, which sets what work on it costs.
+function Module.getValue(modelId: string): number
+	for _, prices in Module.Dealers :: { [string]: Prices } do
+		local price = prices[modelId]
+		if price then
+			return price
+		end
+	end
+	error(`no dealer sells {modelId}`)
+end
+
 -- The dealership something is in, by the closest thing above it with a name in the list.
 function Module.getDealer(item: Instance): Instance?
 	local building = item.Parent

@@ -23,16 +23,22 @@ const FLIPPED_UP, FLIPPED_SECONDS, FLIPPED_SPEED = 0.3, 2, 12
 
 local Module = {}
 
-local getHandling = nil :: ((id: string) -> VehiclePhysics.Handling?)?
+local getHandling = nil :: ((id: string, model: Model) -> VehiclePhysics.Handling?)?
 local vehicles = {} :: { [Model]: Vehicle }
 local driven = nil :: Vehicle?
 local flippedFor = 0
 
 --[[
-	Sets how each car handles. Call it once, from a setup's Init.
+	Sets how each car handles. It is asked again when the car's attributes change. Call it
+	once, from a setup's Init.
 ]]
-function Module:Configure(newGetHandling: (id: string) -> VehiclePhysics.Handling?)
+function Module:Configure(newGetHandling: (id: string, model: Model) -> VehiclePhysics.Handling?)
 	getHandling = newGetHandling
+end
+
+-- The car this player drives, or nil on foot.
+function Module:GetModel(): Model?
+	return driven and driven.Car.Model
 end
 
 -- The speed along the road of the car this player drives, in studs per second, or nil on foot.
@@ -46,14 +52,18 @@ end
 
 local function addVehicle(model: Instance)
 	local id = model:GetAttribute(ID_ATTRIBUTE)
-	local handling = if getHandling and typeof(id) == "string" then getHandling(id) else nil
-	if not model:IsA("Model") or not handling then
+	if not model:IsA("Model") or typeof(id) ~= "string" or not getHandling then
 		return
 	end
-	local car = VehiclePhysics.read(model, handling)
+	const READ = getHandling
+	local handling = READ(id, model)
+	local car = handling and VehiclePhysics.read(model, handling)
 	if not car then
 		return
 	end
+	model.AttributeChanged:Connect(function()
+		car.Handling = READ(id, model) or car.Handling
+	end)
 	vehicles[model] = {
 		Car = car,
 		Params = VehiclePhysics.createParams(car),
