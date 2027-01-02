@@ -143,7 +143,7 @@ describe("RobberyServerService", function()
 		expect(taken).toBe(REWARD)
 		expect(wasRobbing).toBe(true)
 		expect(RobberyServerService:IsRobbing(player)).toBe(false)
-		expect(stages).toEqual({ "Started", "Escaped" })
+		expect(stages).toEqual({ "Started", "Fled", "Escaped" })
 	end)
 
 	it("lets a player run early, with only what they have", function()
@@ -274,7 +274,7 @@ describe("RobberyServerService", function()
 
 			expect(getawayCount).toBe(1)
 			expect(getaway and getaway.Take).toBe(REWARD / 3)
-			expect(stages).toEqual({ "Started", "Failed" })
+			expect(stages).toEqual({ "Started", "Failed", "Fled" })
 			expect(RobberyServerService:IsRobbing(partner)).toBe(false)
 		end)
 

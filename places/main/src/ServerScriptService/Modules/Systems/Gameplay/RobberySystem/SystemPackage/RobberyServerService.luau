@@ -39,7 +39,7 @@ export type Place = {
 		Radius: number,
 	}?,
 }
-export type Stage = "Started" | "Escaped" | "Failed"
+export type Stage = "Started" | "Fled" | "Escaped" | "Failed"
 export type Config = {
 	-- The place the player is at and could rob alone.
 	FindPlace: (player: Player) -> Place?,
@@ -109,7 +109,7 @@ end
 
 --[[
 	For alarms and the law: runs the listener when a robbery starts, with its whole crew,
-	and when players get away or fail.
+	when a player flees with the loot, and when they get away or fail.
 ]]
 function Module:ObserveStage(listener: (players: { Player }, place: Place, stage: Stage) -> ())
 	table.insert(listeners, listener)
@@ -221,7 +221,9 @@ local function startGetaway(player: Player, run: Run)
 		escaping[player] = nil
 		notify({ player }, "🎭 There was no way out with the loot.")
 		report({ player }, place, "Failed")
+		return
 	end
+	report({ player }, place, "Fled")
 end
 
 -- Everyone runs with the take.

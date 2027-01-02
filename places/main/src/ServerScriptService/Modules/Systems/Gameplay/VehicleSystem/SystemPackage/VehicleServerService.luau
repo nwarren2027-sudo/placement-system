@@ -22,6 +22,8 @@ type Vehicle = {
 	Seats: { Seat },
 	-- When an unattended car started rolling to a stop.
 	RollingSince: number,
+	-- From a driver who isn't a player.
+	Input: VehiclePhysics.Input?,
 }
 
 const TAG = "Vehicle"
@@ -242,6 +244,30 @@ function Module:SeatPassenger(character: Model, model: Model): boolean
 	return sit(character, model, 2)
 end
 
+-- Seats someone who isn't a player at the wheel. Drive() moves the car for them.
+function Module:SeatDriver(character: Model, model: Model): boolean
+	return sit(character, model, 1)
+end
+
+--[[
+	Holds these pedals and this steering until the next call, for a driver who isn't a
+	player. nil lets go, and the car stops by itself once its driver is out.
+]]
+function Module:Drive(model: Model, input: VehiclePhysics.Input?)
+	local vehicle = vehicles[model]
+	if not vehicle then
+		return
+	end
+	local chassis = vehicle.Car.Chassis
+	if input and not vehicle.Input then
+		chassis.Anchored = false
+		chassis:SetNetworkOwner(nil)
+	elseif vehicle.Input and not input then
+		vehicle.RollingSince = os.clock()
+	end
+	vehicle.Input = input
+end
+
 function Module:GetDriver(model: Model): Player?
 	local vehicle = vehicles[model]
 	return if vehicle then getOccupant(vehicle.DriverSeat :: any) else nil
@@ -299,11 +325,15 @@ function Module:Remove(model: Model)
 	end
 end
 
--- Brakes cars that nobody drives, and fixes them in place once they stop.
-local function stopUnattended(deltaTime: number)
+-- Moves cars whose drivers aren't players, and brakes those that nobody drives until they
+-- stop, where it fixes them in place.
+local function stepCars(deltaTime: number)
 	for _, vehicle in vehicles do
 		local chassis = vehicle.Car.Chassis
-		if chassis.Anchored or vehicle.DriverSeat.Occupant then
+		if vehicle.Input then
+			VehiclePhysics.step(vehicle.Car, vehicle.Input, vehicle.Params, deltaTime)
+			continue
+		elseif chassis.Anchored or vehicle.DriverSeat.Occupant then
 			continue
 		end
 		local isDown = VehiclePhysics.step(vehicle.Car, PARKING, vehicle.Params, deltaTime)
@@ -316,7 +346,7 @@ local function stopUnattended(deltaTime: number)
 end
 
 function Module:Start()
-	RunService.PreSimulation:Connect(stopUnattended)
+	RunService.PreSimulation:Connect(stepCars)
 end
 
 return Module

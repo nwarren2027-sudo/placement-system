@@ -28,6 +28,9 @@ const ShopServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Economy/ShopSystem/SystemPackage/ShopServerService"
 )
 const VaultScene = require("./VaultScene")
+const WantedServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/PoliceSystem/SystemPackage/WantedServerService"
+)
 
 local Module = {}
 
@@ -76,6 +79,8 @@ local function getProblem(player: Player, place: RobberyServerService.Place): st
 		return "🎭 You need gear in your hands. Harbor Outfitters sells some."
 	elseif data and businessId and data.Businesses.Owned[businessId] then
 		return "🎭 You can't rob your own business."
+	elseif WantedServerService:GetLevel(player) > 0 then
+		return "🚨 The police are after you. Lose them first."
 	elseif JobServerService:GetShift(player) then
 		return "Finish or quit the work you have first."
 	end
