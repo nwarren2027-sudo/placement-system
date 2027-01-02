@@ -598,7 +598,7 @@ local function layOutNarrowHome(room: Room)
 	put(living, "ArtCoast", x - 0.25, 0, 90, 5)
 end
 
-local function layOutHome(room: Room)
+function Module.layOutHome(room: Room)
 	const BATH, NARROW = 7.9, 26
 	if room.Model:GetAttribute("HouseStyle") == "Duplex" then
 		layOutDuplex(room)
@@ -659,7 +659,7 @@ const KEEPS_FITTINGS = { Warehouse = true } :: { [string]: boolean? }
 local function getHome(model: Model, id: string, use: string): (Layout?, string?)
 	local style = model:GetAttribute("HouseStyle")
 	if style then
-		return layOutHome, `{(model.Parent :: Instance).Name}/{style}`
+		return Module.layOutHome, `{(model.Parent :: Instance).Name}/{style}`
 	elseif use == "Apartments" then
 		local territory = model:GetAttribute("Territory") or string.sub(id, 1, 3)
 		return layOutApartments, `Apartments/{territory}`

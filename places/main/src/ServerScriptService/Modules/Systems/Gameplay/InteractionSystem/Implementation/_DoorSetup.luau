@@ -55,9 +55,12 @@ function Module:Init()
 		MaxDistance = 8,
 		Use = useDoor,
 	})
-	for _, door in InteractionServerService:GetTargets(KIND) do
-		if door:IsA("BasePart") then
-			addDoor(door)
+	-- The front doors of homes for sale stay shut. They open a screen instead.
+	for _, kind in { KIND, "Home" } do
+		for _, door in InteractionServerService:GetTargets(kind) do
+			if door:IsA("BasePart") then
+				addDoor(door)
+			end
 		end
 	end
 end

@@ -183,13 +183,14 @@ local function buildAsync()
 		local limits = {
 			Items = ItemCatalog.Items :: any,
 			BagSlots = ItemCatalog.BagSlots,
-			StorageSlots = ItemCatalog.StorageSlots,
+			StorageSlots = ItemCatalog.StorageSlots
+				+ (Players.LocalPlayer:GetAttribute("ExtraStorage") or 0) :: number,
 		}
 		local bagCount = InventoryRules.countSlots(inventory.Items, limits)
 		local storageCount = InventoryRules.countSlots(inventory.Storage, limits)
 		bagTab.Text = `Bag {bagCount}/{InventoryRules.getBagSlots(inventory, limits)}`
 		bagTab.BackgroundColor3 = if isShowingStorage then Panel.TileColor else Panel.AccentColor
-		storageTab.Text = `Storage {storageCount}/{ItemCatalog.StorageSlots}`
+		storageTab.Text = `Storage {storageCount}/{limits.StorageSlots}`
 		storageTab.BackgroundColor3 = if isShowingStorage
 			then Panel.AccentColor
 			else Panel.TileColor

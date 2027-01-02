@@ -21,50 +21,11 @@ const VehicleCatalog = require(
 const PANEL_SIZE = Vector2.new(520, 364)
 const LOCK_ACTION = "ToggleCarLock"
 const APP_NAME = "Vehicles"
-const BUTTON_WIDTH = 110
 
 type Home = "Garage" | "Dock"
--- A quiet option isn't the row's main one.
-type Option = { Text: string, OnPressed: () -> (), IsQuiet: boolean? }
+type Option = Panel.Option
 
 local Module = {}
-
-local function addRow(
-	parent: Instance,
-	order: number,
-	title: string,
-	detail: string,
-	options: { Option }
-)
-	local row = Panel.createCard({
-		Size = UDim2.new(1, -10, 0, 58),
-		LayoutOrder = order,
-	}, parent)
-	local textWidth = -24 - #options * (BUTTON_WIDTH + 6)
-	for index, text in { title, detail } do
-		Panel.createLabel({
-			Text = text,
-			Position = UDim2.fromOffset(12, if index == 1 then 8 else 30),
-			Size = UDim2.new(1, textWidth, 0, 20),
-			TextSize = if index == 1 then 18 else 14,
-			TextColor3 = if index == 1 then Panel.TextColor else Panel.MutedColor,
-			TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, row)
-	end
-	for index, option in options do
-		local button = Panel.createButton(option.Text, UDim2.fromOffset(BUTTON_WIDTH, 44), row)
-		-- Names say which button a controller was on when the page is drawn again.
-		button.Name = `{order}{option.Text}`
-		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -7 - (#options - index) * (BUTTON_WIDTH + 6), 0.5, 0)
-		if option.IsQuiet then
-			button.BackgroundColor3 = Panel.TileColor
-		end
-		button.Activated:Connect(option.OnPressed)
-	end
-end
 
 -- Draws a row for each car or boat the player owns, by name. With a home, only those that
 -- are kept in one.
@@ -91,7 +52,7 @@ local function addCars(
 			then (if car.Home == "Dock" then "At the docks" else "In the garage")
 			elseif state.IsLocked then "Out, locked"
 			else "Out, unlocked"
-		addRow(parent, order, car.Name, detail, getOptions(car.Id, isOut))
+		Panel.createRow(parent, order, car.Name, detail, getOptions(car.Id, isOut))
 	end
 	if #cars == 0 then
 		Panel.createLabel({
@@ -122,7 +83,7 @@ local function renderApp(page: ScrollingFrame)
 	for index, home in { "Garage", "Dock" } :: { Home } do
 		local things = if home == "Dock" then "boats" else "cars"
 		local title = `Nearest {string.lower(home)}`
-		addRow(page, index - 2, title, `Bring out or put away your {things} there`, {
+		Panel.createRow(page, index - 2, title, `Bring out or put away your {things} there`, {
 			{
 				Text = "Show me",
 				OnPressed = function()

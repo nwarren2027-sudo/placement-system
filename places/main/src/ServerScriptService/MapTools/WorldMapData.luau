@@ -171,6 +171,12 @@ function Module.getSourceAsync(root: Instance): string
 			addPlace("Garage", "Garage", (item :: Model):GetPivot().Position)
 		elseif kind == "Dock" then
 			addPlace("Boat dock", "Dock", (item :: Model):GetPivot().Position)
+		elseif kind == "Home" then
+			addPlace(
+				item:GetAttribute("ObjectText") :: string,
+				"Home",
+				(item :: PVInstance):GetPivot().Position
+			)
 		elseif kind == "Service" then
 			addPlace("Car service", "Repair", (item :: Model):GetPivot().Position)
 		elseif kind == "Register" then

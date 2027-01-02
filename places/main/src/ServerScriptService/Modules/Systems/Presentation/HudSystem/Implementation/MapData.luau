@@ -228,6 +228,10 @@ Module.Roads = {
 } :: { { number } }
 
 Module.Places = {
+	{ Name = "101 Beachwood", Kind = "Home", X = -1263, Z = -2640 },
+	{ Name = "103 Beachwood", Kind = "Home", X = -1476, Z = -2350 },
+	{ Name = "283 Sunset Shores", Kind = "Home", X = -3712, Z = -1838 },
+	{ Name = "285 Sunset Shores", Kind = "Home", X = -3648, Z = -1636 },
 	{ Name = "ATM", Kind = "ATM", X = -1001, Z = -289 },
 	{ Name = "ATM", Kind = "ATM", X = -1016, Z = -1459 },
 	{ Name = "ATM", Kind = "ATM", X = -1145, Z = -456 },
@@ -273,6 +277,8 @@ Module.Places = {
 	{ Name = "Car service", Kind = "Repair", X = -1183, Z = -446 },
 	{ Name = "Car service", Kind = "Repair", X = -1712, Z = 559 },
 	{ Name = "Car service", Kind = "Repair", X = -2194, Z = 23 },
+	{ Name = "Casa Brisa", Kind = "Home", X = -428, Z = 744 },
+	{ Name = "Coral Court", Kind = "Home", X = 1927, Z = -1268 },
 	{ Name = "Corner Stop", Kind = "Shop", X = -1604, Z = 473 },
 	{ Name = "First Bay Bank", Kind = "Bank", X = -1520, Z = -1011 },
 	{ Name = "Fresh Harbor Market", Kind = "Shop", X = -1790, Z = 436 },
@@ -307,7 +313,10 @@ Module.Places = {
 	{ Name = "Marisco Grill", Kind = "Food", X = -1529, Z = -720 },
 	{ Name = "Mercado del Sol", Kind = "Shop", X = -1730, Z = -587 },
 	{ Name = "National Bank", Kind = "Bank", X = -976, Z = -1458 },
+	{ Name = "Oceana Tower", Kind = "Home", X = 2151, Z = -1964 },
+	{ Name = "Opal Bay", Kind = "Home", X = -1073, Z = 1493 },
 	{ Name = "Palmway Gas", Kind = "Shop", X = -1722, Z = 551 },
+	{ Name = "Pelican House", Kind = "Home", X = -2912, Z = -226 },
 	{ Name = "Police Station", Kind = "Service", X = -1490, Z = -1580 },
 	{ Name = "Prison", Kind = "Service", X = 2900, Z = -3560 },
 	{ Name = "Quick Cart", Kind = "Shop", X = -2173, Z = 544 },
@@ -319,8 +328,12 @@ Module.Places = {
 	{ Name = "Sunset Mini Mart", Kind = "Shop", X = -914, Z = -567 },
 	{ Name = "Tavern", Kind = "Food", X = 118, Z = 54 },
 	{ Name = "The Copper Spoon", Kind = "Food", X = -609, Z = -930 },
+	{ Name = "The Glasshouse", Kind = "Home", X = -526, Z = 1487 },
+	{ Name = "The Marlow", Kind = "Home", X = -2996, Z = 72 },
+	{ Name = "The Solana", Kind = "Home", X = -1257, Z = -844 },
 	{ Name = "The Waffle Counter", Kind = "Food", X = -1725, Z = -906 },
 	{ Name = "Tony's Slice House", Kind = "Food", X = -2089, Z = 330 },
+	{ Name = "Villa Marisol", Kind = "Home", X = -570, Z = 779 },
 } :: { { Name: string, Kind: string, X: number, Z: number } }
 
 Module.Districts = {

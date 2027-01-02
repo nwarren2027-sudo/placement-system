@@ -30,7 +30,17 @@ export type Profile = {
 			},
 		},
 	},
-	Properties: { Owned: { [string]: { AcquiredAt: number } } },
+	Properties: {
+		Owned: {
+			[string]: {
+				AcquiredAt: number,
+				-- Missing means locked.
+				IsOpen: boolean?,
+				-- The user ids of those with a key, and their names.
+				Keys: { [string]: string }?,
+			},
+		},
+	},
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },
 	Gang: { Id: string, Rank: string },

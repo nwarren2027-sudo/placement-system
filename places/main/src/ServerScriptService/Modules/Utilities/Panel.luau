@@ -12,7 +12,11 @@ const UserInputService = game:GetService("UserInputService")
 
 const CLOSE_ACTION = "ClosePanel"
 const WATCH_SECONDS = 0.3
+const ROW_BUTTON_WIDTH = 110
 const DARK_TEXT = Color3.fromRGB(8, 24, 28)
+
+-- A quiet option isn't the row's main one.
+export type Option = { Text: string, OnPressed: () -> (), IsQuiet: boolean? }
 
 const Module = {}
 
@@ -136,6 +140,44 @@ function Module.createList(position: UDim2, size: UDim2, parent: Instance): Scro
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Selectable = false,
 	}, parent)
+end
+
+-- A row in a list: a title, a line of detail, and buttons.
+function Module.createRow(
+	parent: Instance,
+	order: number,
+	title: string,
+	detail: string,
+	options: { Option }
+)
+	local row = Module.createCard({
+		Size = UDim2.new(1, -10, 0, 58),
+		LayoutOrder = order,
+	}, parent)
+	local textWidth = -24 - #options * (ROW_BUTTON_WIDTH + 6)
+	for index, text in { title, detail } do
+		Module.createLabel({
+			Text = text,
+			Position = UDim2.fromOffset(12, if index == 1 then 8 else 30),
+			Size = UDim2.new(1, textWidth, 0, 20),
+			TextSize = if index == 1 then 18 else 14,
+			TextColor3 = if index == 1 then Module.TextColor else Module.MutedColor,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, row)
+	end
+	for index, option in options do
+		local button = Module.createButton(option.Text, UDim2.fromOffset(ROW_BUTTON_WIDTH, 44), row)
+		-- Names say which button a controller was on when the page is drawn again.
+		button.Name = `{order}{option.Text}`
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -7 - (#options - index) * (ROW_BUTTON_WIDTH + 6), 0.5, 0)
+		if option.IsQuiet then
+			button.BackgroundColor3 = Module.TileColor
+		end
+		button.Activated:Connect(option.OnPressed)
+	end
 end
 
 --[[

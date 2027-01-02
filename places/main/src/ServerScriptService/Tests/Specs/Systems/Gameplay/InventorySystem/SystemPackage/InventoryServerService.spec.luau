@@ -47,6 +47,9 @@ describe("InventoryServerService", function()
 				BagSlots = 2,
 				StorageSlots = 1,
 			},
+			GetExtraStorage = function(player)
+				return if player.HasHome then 1 else 0
+			end,
 			GetInventory = function(player)
 				return inventories[player]
 			end,
@@ -113,6 +116,14 @@ describe("InventoryServerService", function()
 		expect(InventoryServerService:Take(player, "Apple", 2)).toBe(true)
 		expect(inventories[player].Items).toEqual({ Apple = 4 })
 		expect(inventories[player].Storage).toEqual({ Apple = 3 })
+	end)
+
+	it("stores more for a player with extra room", function()
+		local player = createPlayer({ Apple = 10 })
+		player.HasHome = true
+		InventoryServerService:OpenStorage(player, Vector3.zero)
+
+		expect((InventoryServerService:Store(player, "Apple", 10))).toBe(true)
 	end)
 
 	it("keeps a worn bag on while its extra slots are needed", function()

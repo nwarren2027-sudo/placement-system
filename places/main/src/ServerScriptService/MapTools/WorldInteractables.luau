@@ -10,6 +10,7 @@ const CollectionService = game:GetService("CollectionService")
 const DealerCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/GarageSystem/Implementation/DealerCatalog"
 )
+const WorldHomes = require("./WorldHomes")
 const WorldProps = require("./WorldProps")
 
 const TAG = "Interactable"
@@ -71,6 +72,15 @@ const SERVICE_SIGN: Sign = {
 	},
 }
 
+const HOME_SIGN: Sign = {
+	Color = Color3.fromRGB(18, 120, 112),
+	Lines = {
+		{ Text = "🏠", Y = 0.1, Height = 0.4 },
+		{ Text = "HOMES", Y = 0.56, Height = 0.18 },
+		{ Text = "Buy or enter", Y = 0.76, Height = 0.1 },
+	},
+}
+
 local Module = {}
 
 local function placeLockers(root: Instance)
@@ -88,7 +98,7 @@ local function placeLockers(root: Instance)
 	folder.Parent = root
 end
 
-local function placeKiosk(name: string, text: Sign, frame: CFrame, parent: Instance)
+local function placeKiosk(name: string, text: Sign, frame: CFrame, parent: Instance): Model
 	local old = parent:FindFirstChild(name)
 	if old then
 		old:Destroy()
@@ -127,6 +137,7 @@ local function placeKiosk(name: string, text: Sign, frame: CFrame, parent: Insta
 		gui.Parent = sign
 	end
 	sign.Parent = kiosk
+	return kiosk
 end
 
 local function placeGarage(lot: Instance)
@@ -207,6 +218,9 @@ local function placeBoatDesk(building: Model)
 end
 
 local function getKind(item: Instance): string?
+	if item:GetAttribute("Property") then
+		return "Home"
+	end
 	if item:IsA("Model") then
 		if item.Name == "CashRegister" and DealerCatalog.getDealer(item) then
 			return "Dealer"
@@ -236,6 +250,12 @@ function Module.mark(root: Instance): { [string]: number }
 		elseif item:IsA("BasePart") and item.Name == "PumpCanopy" then
 			placeService(item)
 		end
+	end
+	local missing = WorldHomes.mark(root, function(name, frame, building)
+		return placeKiosk(name, HOME_SIGN, frame, building)
+	end)
+	if #missing > 0 then
+		warn(`[Map] No way into {table.concat(missing, ", ")}`)
 	end
 	local counts = {}
 	for _, item in root:GetDescendants() do

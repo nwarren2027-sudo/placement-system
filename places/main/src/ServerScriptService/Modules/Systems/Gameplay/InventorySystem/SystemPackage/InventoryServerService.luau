@@ -10,6 +10,8 @@ const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 type Inventory = InventoryRules.Inventory
 export type Config = {
 	Limits: InventoryRules.Limits,
+	-- Storage slots this player has beyond the limit, if any can be gained.
+	GetExtraStorage: ((player: Player) -> number)?,
 	-- The player's saved inventory, or nil while it can't be changed.
 	GetInventory: (player: Player) -> Inventory?,
 	Notify: (player: Player, message: string) -> (),
@@ -35,6 +37,13 @@ local function getConfig(): Config
 		error("InventoryServerService:Configure must be called first")
 	end
 	return config
+end
+
+local function getLimits(player: Player): InventoryRules.Limits
+	local settings = getConfig()
+	local limits = table.clone(settings.Limits)
+	limits.StorageSlots += if settings.GetExtraStorage then settings.GetExtraStorage(player) else 0
+	return limits
 end
 
 -- Every change goes through here. Rejects fractions, NaN, and amounts below one.
@@ -73,8 +82,13 @@ local function change(
 	if not inventory or not isAmount(amount) then
 		return false, nil
 	end
-	local after, problem =
-		InventoryRules.plan(inventory, settings.Limits, id, bagSign * amount, storageSign * amount)
+	local after, problem = InventoryRules.plan(
+		inventory,
+		getLimits(player),
+		id,
+		bagSign * amount,
+		storageSign * amount
+	)
 	if not after then
 		return false, problem
 	end
@@ -183,7 +197,7 @@ function Module:Drop(player: Player, id: string, amount: number): (boolean, stri
 	if not inventory or not isAmount(amount) then
 		return false, nil
 	end
-	local after, problem = InventoryRules.plan(inventory, settings.Limits, id, -amount, 0)
+	local after, problem = InventoryRules.plan(inventory, getLimits(player), id, -amount, 0)
 	if not after then
 		return false, problem
 	end

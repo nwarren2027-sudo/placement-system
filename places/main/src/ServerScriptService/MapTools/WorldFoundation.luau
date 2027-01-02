@@ -5,6 +5,7 @@ const WorldBridges = require("./WorldBridges")
 const WorldCommercial = require("./WorldCommercial")
 const WorldDowntown = require("./WorldDowntown")
 const WorldGroves = require("./WorldGroves")
+const WorldHomes = require("./WorldHomes")
 const WorldIndustrial = require("./WorldIndustrial")
 const WorldInteractables = require("./WorldInteractables")
 const WorldInteriors = require("./WorldInteriors")
@@ -518,6 +519,7 @@ function Module.buildAsync(): Folder
 	WorldStyle.buildAsync(root)
 	WorldTuning.buildAsync(root, transport)
 	WorldInteractables.mark(root)
+	WorldHomes.build()
 	return root
 end
 

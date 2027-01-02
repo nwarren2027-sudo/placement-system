@@ -23,6 +23,10 @@ function Module:Init()
 			BagSlots = ItemCatalog.BagSlots,
 			StorageSlots = ItemCatalog.StorageSlots,
 		},
+		-- Homes set this.
+		GetExtraStorage = function(player)
+			return (player:GetAttribute("ExtraStorage") or 0) :: number
+		end,
 		GetInventory = function(player)
 			local data = DataServerService:GetData(player)
 			return data and data.Inventory
