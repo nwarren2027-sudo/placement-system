@@ -7,6 +7,9 @@
 
 const CollectionService = game:GetService("CollectionService")
 
+const BusinessCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Economy/BusinessSystem/Implementation/BusinessCatalog"
+)
 const DealerCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/GarageSystem/Implementation/DealerCatalog"
 )
@@ -19,6 +22,7 @@ const KINDS = {
 	ATM = "ATM",
 	CashRegister = "Register",
 	Dresser = "Storage",
+	BusinessKiosk = "Business",
 	DockKiosk = "Dock",
 	GarageKiosk = "Garage",
 	JobKiosk = "JobBoard",
@@ -85,6 +89,14 @@ const JOB_SIGN: Sign = {
 		{ Text = "📋", Y = 0.08, Height = 0.4 },
 		{ Text = "JOBS", Y = 0.52, Height = 0.22 },
 		{ Text = "Find work", Y = 0.77, Height = 0.1 },
+	},
+}
+const BUSINESS_SIGN: Sign = {
+	Color = Color3.fromRGB(84, 52, 132),
+	Lines = {
+		{ Text = "🏪", Y = 0.08, Height = 0.4 },
+		{ Text = "BUSINESS", Y = 0.54, Height = 0.18 },
+		{ Text = "Buy or manage", Y = 0.76, Height = 0.1 },
 	},
 }
 const HOME_SIGN: Sign = {
@@ -236,6 +248,33 @@ local function placeBoatDesk(building: Model)
 	end
 end
 
+-- A stand by the way into each business players can own.
+local function placeBusinesses(root: Instance)
+	local byBuilding = {} :: { [string]: string? }
+	for id, business in BusinessCatalog.Businesses :: { [string]: any } do
+		byBuilding[business.BuildingId] = id
+	end
+	for _, building in root:GetDescendants() do
+		local buildingId = building:GetAttribute("BuildingId")
+		local id = if typeof(buildingId) == "string" then byBuilding[buildingId] else nil
+		if not id or not building:IsA("Model") then
+			continue
+		end
+		local old = building:FindFirstChild("BusinessKiosk")
+		if old then
+			old:Destroy()
+		end
+		local spot = WorldHomes.findSignSpot(building)
+		if spot then
+			local kiosk = placeKiosk("BusinessKiosk", BUSINESS_SIGN, spot, building)
+			kiosk:SetAttribute("Business", id)
+			kiosk:SetAttribute("ObjectText", building.Name)
+		else
+			warn(`[Map] No room for a stand at {building.Name}`)
+		end
+	end
+end
+
 local function getKind(item: Instance): string?
 	if item:GetAttribute("Property") then
 		return "Home"
@@ -276,6 +315,7 @@ function Module.mark(root: Instance): { [string]: number }
 	if #missing > 0 then
 		warn(`[Map] No way into {table.concat(missing, ", ")}`)
 	end
+	placeBusinesses(root)
 	local counts = {}
 	for _, item in root:GetDescendants() do
 		local kind = getKind(item)

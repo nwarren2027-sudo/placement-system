@@ -25,8 +25,6 @@ const PANEL_SIZE = Vector2.new(700, 364)
 const APP_NAME = "Homes"
 const TOP = 66
 const HEIGHT = PANEL_SIZE.Y - TOP - 12
--- A second press buys or sells, so that one stray tap can't.
-const CONFIRM_SECONDS = 4
 -- By whether the button unlocks, and whether that is how the home is now.
 const LOCK_TEXT = {
 	[false] = { [false] = "🔒 Lock", [true] = "🔒 Locked" },
@@ -101,22 +99,9 @@ local function addConfirmButton(
 	color: Color3,
 	onConfirmed: () -> ()
 ): TextButton
-	local confirmUntil = 0
 	local button: TextButton
 	button = addButton(parent, text, order, color, function()
-		if os.clock() < confirmUntil then
-			confirmUntil = 0
-			button.Text = text
-			onConfirmed()
-			return
-		end
-		confirmUntil = os.clock() + CONFIRM_SECONDS
-		button.Text = question
-		task.delay(CONFIRM_SECONDS + 0.1, function()
-			if os.clock() >= confirmUntil then
-				button.Text = text
-			end
-		end)
+		Panel.confirm(button, question, onConfirmed)
 	end)
 	return button
 end

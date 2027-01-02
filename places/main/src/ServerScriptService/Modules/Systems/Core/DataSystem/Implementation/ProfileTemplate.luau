@@ -53,7 +53,24 @@ export type Profile = {
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },
 	Gang: { Id: string, Rank: string },
-	Businesses: { Owned: { [string]: { AcquiredAt: number } } },
+	Businesses: {
+		Owned: {
+			[string]: {
+				AcquiredAt: number,
+				-- Missing means open.
+				IsClosed: boolean?,
+				Stock: number,
+				Till: number,
+				-- Since it was bought.
+				Revenue: number,
+				Expenses: number,
+				Records: { { Time: number, Text: string, Amount: number } },
+				-- By user id.
+				Staff: { [string]: { Name: string, Role: string } }?,
+				Upgrades: { [string]: number }?,
+			},
+		},
+	},
 	Settings: { [string]: string },
 }
 

@@ -34,19 +34,20 @@ function Module.create(position: UDim2, size: UDim2, parent: Instance): Viewport
 	}, sky)
 end
 
-local function findEntrance(propertyId: string): PVInstance?
+local function findEntrance(id: string): PVInstance?
 	for _, target in CollectionService:GetTagged("Interactable") do
-		if target:GetAttribute("Property") == propertyId and target:IsA("PVInstance") then
+		local isIts = target:GetAttribute("Property") == id or target:GetAttribute("Business") == id
+		if isIts and target:IsA("PVInstance") then
 			return target
 		end
 	end
 	return nil
 end
 
--- Shows the property, or nothing while its building is too far away to be loaded.
-function Module.show(view: ViewportFrame, propertyId: string?)
+-- Shows the property or business, or nothing while its building is too far away to be loaded.
+function Module.show(view: ViewportFrame, id: string?)
 	view:ClearAllChildren()
-	local entrance = propertyId and findEntrance(propertyId)
+	local entrance = id and findEntrance(id)
 	local building = entrance and entrance:FindFirstAncestorWhichIsA("Model")
 	while building and not building:GetAttribute("BuildingUse") do
 		building = building:FindFirstAncestorWhichIsA("Model")

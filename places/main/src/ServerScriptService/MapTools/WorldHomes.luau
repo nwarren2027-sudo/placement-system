@@ -379,7 +379,7 @@ local function getEntrance(building: Model): CFrame?
 end
 
 -- Somewhere flat and empty to stand a sign by the way in, facing away from the building.
-local function findSignSpot(building: Model): CFrame?
+function Module.findSignSpot(building: Model): CFrame?
 	local entrance = getEntrance(building)
 	if not entrance then
 		return nil
@@ -430,7 +430,7 @@ function Module.mark(
 		if building:GetAttribute("HouseStyle") then
 			way = findDoor(building)
 		else
-			local spot = findSignSpot(building)
+			local spot = Module.findSignSpot(building)
 			way = spot and placeSign("HomeKiosk", spot, building)
 		end
 		if way then

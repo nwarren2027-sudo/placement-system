@@ -138,8 +138,9 @@ function Module.getSourceAsync(root: Instance): string
 			or kind == "Jobs"
 			or kind == "Repair"
 		local spacing = if isRepeated then REPEAT_SPACING else 300
-		local others: { Vector3 } = placed[label] or {}
-		placed[label] = others
+		local key = kind .. label
+		local others: { Vector3 } = placed[key] or {}
+		placed[key] = others
 		for _, other in others do
 			if (other - position).Magnitude < spacing then
 				return
@@ -182,6 +183,12 @@ function Module.getSourceAsync(root: Instance): string
 				item:GetAttribute("ObjectText") :: string,
 				"Home",
 				(item :: PVInstance):GetPivot().Position
+			)
+		elseif kind == "Business" then
+			addPlace(
+				item:GetAttribute("ObjectText") :: string,
+				"Business",
+				(item :: Model):GetPivot().Position
 			)
 		elseif kind == "Service" then
 			addPlace("Car service", "Repair", (item :: Model):GetPivot().Position)

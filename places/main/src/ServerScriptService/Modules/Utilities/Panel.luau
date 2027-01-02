@@ -13,6 +13,7 @@ const UserInputService = game:GetService("UserInputService")
 const CLOSE_ACTION = "ClosePanel"
 const WATCH_SECONDS = 0.3
 const ROW_BUTTON_WIDTH = 110
+const CONFIRM_SECONDS = 4
 const DARK_TEXT = Color3.fromRGB(8, 24, 28)
 
 -- A quiet option isn't the row's main one.
@@ -51,6 +52,8 @@ export type Panel = typeof(setmetatable(
 ))
 
 local openPanel = nil :: Panel?
+-- Buttons that wait for a second press, and what they said before.
+local confirming = {} :: { [TextButton]: string? }
 
 function Module.create(className: string, properties: { [string]: any }, parent: Instance?): any
 	local instance = Instance.new(className) :: any
@@ -97,6 +100,29 @@ function Module.createButton(text: string, size: UDim2, parent: Instance): TextB
 	button:GetPropertyChangedSignal("BackgroundColor3"):Connect(dress)
 	dress()
 	return button
+end
+
+--[[
+	Call it when the button is pressed. The first press only asks the question, and a
+	second one soon after runs onConfirmed, so that one stray tap can't.
+]]
+function Module.confirm(button: TextButton, question: string, onConfirmed: () -> ())
+	local text = confirming[button]
+	if text then
+		confirming[button] = nil
+		button.Text = text
+		onConfirmed()
+		return
+	end
+	local oldText = button.Text
+	confirming[button] = oldText
+	button.Text = question
+	task.delay(CONFIRM_SECONDS, function()
+		if confirming[button] then
+			confirming[button] = nil
+			button.Text = oldText
+		end
+	end)
 end
 
 -- A raised box, such as a row in a list.

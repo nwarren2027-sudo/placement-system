@@ -29,6 +29,7 @@ const METERS_PER_STUD = 0.28
 const ICONS = {
 	ATM = "💳",
 	Bank = "🏦",
+	Business = "🏪",
 	Food = "🍔",
 	Dock = "⚓",
 	Garage = "🅿",
@@ -42,6 +43,7 @@ const ICONS = {
 -- Every kind shows up close. Only some are worth seeing from far away.
 const KIND_SPANS = {
 	ATM = 2000,
+	Business = 2000,
 	Dock = 9000,
 	Garage = 2600,
 	Repair = 2600,
@@ -57,8 +59,14 @@ const KIND_SPANS = {
 }
 const NAME_SPAN = 1300
 -- There are many of these, all alike, so the list shows the nearest one and the map no names.
-const REPEATED_KINDS =
-	{ ATM = true, Dock = true, Garage = true, Jobs = true, Repair = true } :: { [string]: boolean? }
+const REPEATED_KINDS = {
+	ATM = true,
+	Business = true,
+	Dock = true,
+	Garage = true,
+	Jobs = true,
+	Repair = true,
+} :: { [string]: boolean? }
 
 local Module = {}
 
