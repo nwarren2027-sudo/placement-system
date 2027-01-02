@@ -128,6 +128,15 @@ Module.Jobs = {
 		Order = 13,
 		IsSecret = true,
 	},
+	PrisonDuty = {
+		Name = "Prison Duty",
+		Icon = "🧹",
+		Description = "Help out in the prison to leave sooner.",
+		Pay = 0,
+		PayText = "30 seconds off",
+		Order = 14,
+		IsSecret = true,
+	},
 } :: { [string]: Job? }
 
 -- Every job, in the order boards list them.

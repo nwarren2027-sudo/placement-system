@@ -16,12 +16,11 @@ const InteractionServerService = require(
 )
 const PropertyCatalog = require("./PropertyCatalog")
 const PropertyServerService = require("../SystemPackage/PropertyServerService")
+const moveCharacterAsync = require("@game/ServerScriptService/Modules/Utilities/moveCharacterAsync")
 
 -- Straight above the building, so the player's place on the map stays right, and far enough
 -- that the city streams out.
 const HOME_HEIGHT, HOME_SPACING = 5000, 120
-const FADE_SECONDS = 0.3
-const STREAM_SECONDS = 6
 
 local Module = {}
 
@@ -61,31 +60,6 @@ local function createHome(
 	end
 	levels[level] = model
 	return model, frame * entrance
-end
-
-local function moveAsync(player: Player, frame: CFrame)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = humanoid and humanoid.RootPart
-	if not character or not humanoid or not root then
-		return
-	end
-	humanoid.Sit = false
-	-- The client covers the screen while this is set.
-	player:SetAttribute("IsMovingHome", true)
-	task.wait(FADE_SECONDS)
-	-- Held still until the floor there has reached the client.
-	root.Anchored = true
-	character:PivotTo(frame)
-	-- Fails when the player leaves partway.
-	pcall(function()
-		player:RequestStreamAroundAsync(frame.Position, STREAM_SECONDS)
-	end)
-	task.wait(FADE_SECONDS)
-	root.Anchored = false
-	-- The client turns the camera once this clears, so it must know where it is by then.
-	task.wait(FADE_SECONDS)
-	player:SetAttribute("IsMovingHome", nil)
 end
 
 local function getOwned(player: Player): any
@@ -135,7 +109,7 @@ function Module:Init()
 			end
 			model:Destroy()
 		end,
-		MoveAsync = moveAsync,
+		MoveAsync = moveCharacterAsync,
 		Notify = function(player, message)
 			InteractionServerService:Notify(player, message)
 		end,

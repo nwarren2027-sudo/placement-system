@@ -81,8 +81,8 @@ export type Profile = {
 		Period: number,
 		Deals: { [string]: number },
 	},
-	-- In os.time().
-	Crime: { NextRobberyAt: number },
+	-- In os.time(), and 0 for never. Belongings are what a prisoner had on, by item id.
+	Crime: { NextRobberyAt: number, SentenceEndsAt: number, Belongings: { string }? },
 	Settings: { [string]: string },
 }
 
@@ -100,7 +100,7 @@ Module.Template = {
 	Gang = { Id = "", Rank = "" },
 	Businesses = { Owned = {} },
 	Market = { HeatUntil = 0, NextPickupAt = 0, Period = 0, Deals = {} },
-	Crime = { NextRobberyAt = 0 },
+	Crime = { NextRobberyAt = 0, SentenceEndsAt = 0 },
 	Settings = {},
 } :: Profile
 

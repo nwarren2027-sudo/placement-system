@@ -1,5 +1,8 @@
 --!strict
 
+const CustodyServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/PrisonSystem/SystemPackage/CustodyServerService"
+)
 const DataServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
 )
@@ -31,6 +34,10 @@ function Module:Init()
 		GetInventory = function(player)
 			local data = DataServerService:GetData(player)
 			return data and data.Inventory
+		end,
+		CanEquip = function(player)
+			return not CustodyServerService:IsHeld(player),
+				"📦 You get your gear back when you're released."
 		end,
 		Notify = function(player, message)
 			InteractionServerService:Notify(player, message)

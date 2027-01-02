@@ -14,6 +14,8 @@ export type Config = {
 	GetExtraStorage: ((player: Player) -> number)?,
 	-- The player's saved inventory, or nil while it can't be changed.
 	GetInventory: (player: Player) -> Inventory?,
+	-- Whether the player may put things on or hold them now, and why not.
+	CanEquip: ((player: Player) -> (boolean, string?))?,
 	Notify: (player: Player, message: string) -> (),
 	-- Puts a dropped item in the world. Returns false when it can't, and the item is kept.
 	SpawnDrop: (player: Player, id: string, amount: number) -> boolean,
@@ -290,6 +292,13 @@ end
 -- The only things a client can ask for. None of them makes an item.
 const ACTIONS = {
 	Equip = function(player: Player, id: string): (boolean, string?)
+		local canEquip = getConfig().CanEquip
+		if canEquip then
+			local isAllowed, reason = canEquip(player)
+			if not isAllowed then
+				return false, reason
+			end
+		end
 		return Module:SetEquipped(player, id, true)
 	end,
 	Unequip = function(player: Player, id: string): (boolean, string?)

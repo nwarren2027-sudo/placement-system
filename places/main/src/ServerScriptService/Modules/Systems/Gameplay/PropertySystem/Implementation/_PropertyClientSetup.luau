@@ -63,8 +63,8 @@ local function addCurtain()
 		BackgroundTransparency = 1,
 	}, gui)
 	gui.Parent = player:WaitForChild("PlayerGui")
-	player:GetAttributeChangedSignal("IsMovingHome"):Connect(function()
-		local isMoving = player:GetAttribute("IsMovingHome") == true
+	player:GetAttributeChangedSignal("IsMoving"):Connect(function()
+		local isMoving = player:GetAttribute("IsMoving") == true
 		local goal = { BackgroundTransparency = if isMoving then 0 else 1 }
 		TweenService:Create(cover, FADE, goal):Play()
 		local character, camera = player.Character, workspace.CurrentCamera
@@ -390,7 +390,7 @@ local function buildAsync()
 		end
 		PhoneClientService:Refresh(APP_NAME)
 	end)
-	player:GetAttributeChangedSignal("IsMovingHome"):Connect(function()
+	player:GetAttributeChangedSignal("IsMoving"):Connect(function()
 		panel:Close()
 	end)
 	PhoneClientService:AddApp({ Name = APP_NAME, Icon = "🏠", Order = 3, Render = renderApp })

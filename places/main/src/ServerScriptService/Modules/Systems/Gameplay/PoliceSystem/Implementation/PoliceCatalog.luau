@@ -14,9 +14,9 @@ Module.Levels = {
 Module.DealHeat = 80
 -- Someone who hits back within this many seconds is only defending themselves.
 Module.DefenseSeconds = 30
--- What being caught costs at each alert, as far as the player has the money. Turning
--- yourself in costs half.
-Module.Fines = { 200, 600, 1500 }
+-- What turning yourself in costs at each alert, as far as the player has the money. Being
+-- caught means prison instead.
+Module.Fines = { 100, 300, 750 }
 
 -- How many cruisers come for one player at each alert, and for everyone together.
 Module.UnitCounts = { 1, 2, 3 }

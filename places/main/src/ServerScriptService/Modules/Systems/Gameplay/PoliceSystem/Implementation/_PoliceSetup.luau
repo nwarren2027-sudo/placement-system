@@ -9,6 +9,9 @@ const CombatServerService = require(
 const CurrencyServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Economy/CurrencySystem/SystemPackage/CurrencyServerService"
 )
+const CustodyServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/PrisonSystem/SystemPackage/CustodyServerService"
+)
 const DataServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
 )
@@ -24,6 +27,9 @@ const MarketServerService = require(
 const PoliceBuilder = require("./PoliceBuilder")
 const PoliceCatalog = require("./PoliceCatalog")
 const PoliceUnits = require("./PoliceUnits")
+const PrisonCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/PrisonSystem/Implementation/PrisonCatalog"
+)
 const RobberyServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/RobberySystem/SystemPackage/RobberyServerService"
 )
@@ -70,13 +76,7 @@ end
 
 local function onCaught(player: Player, level: number)
 	loseLoot(player)
-	local paid = charge(player, PoliceCatalog.Fines[level])
-	InteractionServerService:Notify(
-		player,
-		if paid > 0
-			then `🚔 You were caught and paid a {formatMoney(paid)} fine. You're free to go.`
-			else "🚔 You were caught. You have nothing to pay a fine with, so they let you go."
-	)
+	CustodyServerService:Arrest(player, PrisonCatalog.SentenceSeconds[level])
 end
 
 local function onHit(hit: CombatServerService.Hit)
@@ -110,8 +110,8 @@ local function surrender(player: Player): string
 	end
 	WantedServerService:Clear(player)
 	loseLoot(player)
-	local paid = charge(player, math.floor(PoliceCatalog.Fines[level] / 2))
-	return `👮 Thanks for coming in. That's {formatMoney(paid)}, half the usual fine.`
+	local paid = charge(player, PoliceCatalog.Fines[level])
+	return `👮 Thanks for coming in. You paid {formatMoney(paid)}, and you don't have to go to prison.`
 end
 
 -- Behind the front desk, and a cruiser outside the vehicle bay.

@@ -85,6 +85,8 @@ Module.SafePlaces = {
 	{ Position = Vector2.new(-1490, -1548), Radius = 110 },
 	-- Lakeside School.
 	{ Position = Vector2.new(-2581, -1539), Radius = 130 },
+	-- The prison.
+	{ Position = Vector2.new(2900, -3565), Radius = 350 },
 } :: { SafePlace }
 -- Homes are rooms high above the city, and nobody can be hurt in one.
 Module.HomeHeight = 4000
