@@ -29,6 +29,8 @@ end
 ]]
 function Module.build(lines: { { number } }, getHeight: (x: number, z: number) -> number?): { Node }
 	local nodes = {} :: { Node }
+	-- The nodes of the roads before this one, by the square of the map they are in.
+	local cells = {} :: { [string]: { Node }? }
 	for _, line in lines do
 		local last = nil :: Node?
 		local others = #nodes
@@ -58,13 +60,18 @@ function Module.build(lines: { { number } }, getHeight: (x: number, z: number) -
 			if last then
 				link(last, node)
 			end
-			for index = 1, others do
-				local offset = nodes[index].Position - node.Position
-				if
-					(offset * FLAT).Magnitude <= JOIN_DISTANCE
-					and math.abs(offset.Y) <= JOIN_HEIGHT
-				then
-					link(nodes[index], node)
+			local cellX, cellZ = place.X // JOIN_DISTANCE, place.Y // JOIN_DISTANCE
+			for x = cellX - 1, cellX + 1 do
+				for z = cellZ - 1, cellZ + 1 do
+					for _, other in cells[`{x},{z}`] or {} :: { Node } do
+						local offset = other.Position - node.Position
+						if
+							(offset * FLAT).Magnitude <= JOIN_DISTANCE
+							and math.abs(offset.Y) <= JOIN_HEIGHT
+						then
+							link(other, node)
+						end
+					end
 				end
 			end
 			table.insert(nodes, node)
@@ -80,6 +87,13 @@ function Module.build(lines: { { number } }, getHeight: (x: number, z: number) -
 			for step = if index == 2 then 0 else 1, count do
 				add(from:Lerp(to, step / count), (to - from).Unit)
 			end
+		end
+		for index = others + 1, #nodes do
+			local node = nodes[index]
+			local key = `{node.Position.X // JOIN_DISTANCE},{node.Position.Z // JOIN_DISTANCE}`
+			local cell = cells[key] or {}
+			table.insert(cell, node)
+			cells[key] = cell
 		end
 	end
 	return nodes

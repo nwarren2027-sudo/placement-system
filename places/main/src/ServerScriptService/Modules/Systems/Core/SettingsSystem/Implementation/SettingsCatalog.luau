@@ -13,5 +13,6 @@ return {
 		Options = { "Normal", "Large", "Small" },
 	},
 	{ Name = "Fights", Label = "Fights with players", Options = { "On", "Off" } },
+	{ Name = "CityLife", Label = "People and traffic", Options = { "On", "Off" } },
 	{ Name = "MessageTime", Label = "Messages stay for", Options = { "6 seconds", "12 seconds" } },
 } :: { Setting }
