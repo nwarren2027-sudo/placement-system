@@ -27,6 +27,7 @@ const RobberyServerService = require("../SystemPackage/RobberyServerService")
 const ShopServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Economy/ShopSystem/SystemPackage/ShopServerService"
 )
+const VaultScene = require("./VaultScene")
 
 local Module = {}
 
@@ -46,6 +47,7 @@ local function createPlace(
 		Seconds = rules.Seconds,
 		MinCrew = rules.MinCrew,
 		MaxCrew = rules.MaxCrew,
+		Cooldown = rules.Cooldown,
 	}
 end
 
@@ -163,6 +165,50 @@ local function addCrewPlaces()
 	})
 end
 
+local function addBanks()
+	local places = {} :: { [string]: RobberyServerService.Place? }
+	for _, door in InteractionServerService:GetTargets("Vault") do
+		local name = if door:IsA("Model") then VaultScene.add(door) else nil
+		local bank = name and RobberyCatalog.Banks[name]
+		if name and bank then
+			local place = createPlace(name, door:GetPivot().Position, bank.Reward, bank)
+			place.Difficulty, place.Vault = bank.Difficulty, bank.Vault
+			places[name] = place
+			door:SetAttribute("Bank", name)
+		end
+	end
+	InteractionServerService:Register("Vault", {
+		ActionText = "Plan a heist",
+		ObjectText = "Takes 2 to 4 players",
+		MaxDistance = 10,
+		Use = function(player, door)
+			local place = places[door:GetAttribute("Bank") :: string]
+			return if place then RobberyServerService:Join(player, place) else nil
+		end,
+	})
+	local function registerSpot(kind: string, actionText: string, objectText: string)
+		InteractionServerService:Register(kind, {
+			ActionText = actionText,
+			ObjectText = objectText,
+			MaxDistance = 7,
+			Use = function(player, spot)
+				local place = places[spot:GetAttribute("Bank") :: string]
+				if not place then
+					return nil
+				end
+				local index = spot:GetAttribute("Index") :: number
+				local isUsedUp, message = RobberyServerService:UseSpot(player, place, index)
+				if isUsedUp then
+					spot:Destroy()
+				end
+				return message
+			end,
+		})
+	end
+	registerSpot("VaultSwitch", "Hack", "All together!")
+	registerSpot("VaultCash", "Grab", "Bag of cash")
+end
+
 function Module:Init()
 	RobberyServerService:Configure({
 		FindPlace = findPlace,
@@ -179,6 +225,9 @@ function Module:Init()
 			JobServerService:StartPlan(player, "Getaway", plan)
 			return true
 		end,
+		SetScene = function(place, scene)
+			VaultScene.set(place.Name, scene, if place.Vault then place.Vault.LootCount else 0)
+		end,
 		Notify = function(player, message)
 			InteractionServerService:Notify(player, message)
 		end,
@@ -188,6 +237,7 @@ function Module:Init()
 	})
 	RobberyServerService:ObserveStage(onStage)
 	addCrewPlaces()
+	addBanks()
 end
 
 return Module

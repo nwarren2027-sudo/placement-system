@@ -5,6 +5,8 @@
 	take. They can run with what they have at any time, and are paid once they get away.
 	Some places need a crew, who take turns with the shapes and each get the full take.
 	Every press is checked here, and so are the time and where each player is.
+	In a place with a vault the patterns only open the way to it: the crew then uses
+	switches together, takes the loot inside, and gets out before the time is up.
 ]]
 
 const Players = game:GetService("Players")
@@ -26,6 +28,16 @@ export type Place = {
 	Seconds: number,
 	MinCrew: number,
 	MaxCrew: number,
+	-- How long the place has nothing left, in seconds.
+	Cooldown: number,
+	Difficulty: string?,
+	Vault: {
+		SwitchSeconds: number,
+		GrabSeconds: number,
+		LootCount: number,
+		-- In studs from Position. Farther than this is out of the building.
+		Radius: number,
+	}?,
 }
 export type Stage = "Started" | "Escaped" | "Failed"
 export type Config = {
@@ -42,6 +54,8 @@ export type Config = {
 		take: number,
 		onEnded: (isDone: boolean) -> ()
 	) -> boolean,
+	-- Puts the switches or the loot in the world, or takes everything away again.
+	SetScene: (place: Place, scene: ("Switch" | "Grab")?) -> (),
 	Notify: (player: Player, message: string) -> (),
 	OnChanged: (player: Player) -> (),
 }
@@ -49,7 +63,7 @@ type Run = {
 	Place: Place,
 	-- The first one leads.
 	Crew: { Player },
-	-- 0 while the crew gathers.
+	Step: RobberyTypes.Step,
 	Round: number,
 	Take: number,
 	Pattern: { number },
@@ -57,11 +71,19 @@ type Run = {
 	-- In os.clock().
 	HiddenAt: number,
 	EndsAt: number,
+	-- The switch each player used last, and when.
+	Switched: { [Player]: { Index: number, At: number }? },
+	Taken: { [number]: boolean? },
+	TakenCount: number,
+	-- When each player can take more loot.
+	FreeAt: { [Player]: number? },
 }
 
-const PLAYER_COOLDOWN, PLACE_COOLDOWN = 10 * 60, 15 * 60
+const PLAYER_COOLDOWN = 10 * 60
 const CHECK_SECONDS = 0.5
 const WRONG_SECONDS = 5
+-- How close together the crew uses the switches, and how long loot takes to pack.
+const TOGETHER_SECONDS, PACK_SECONDS = 6, 2.5
 const SHOW_SECONDS, SHOW_SECONDS_PER_SHAPE = 1, 0.5
 
 local Module = {}
@@ -102,12 +124,21 @@ end
 -- From the start until the player has gotten away or failed.
 function Module:IsRobbing(player: Player): boolean
 	local run = runs[player]
-	return (run ~= nil and run.Round > 0) or escaping[player] == true
+	return (run ~= nil and run.Step ~= "Gather") or escaping[player] == true
+end
+
+local function countSwitched(run: Run): number
+	local count = 0
+	for _, member in run.Crew do
+		local switched = run.Switched[member]
+		count += if switched and os.clock() - switched.At <= TOGETHER_SECONDS then 1 else 0
+	end
+	return count
 end
 
 -- skipped already has this on their screen.
 local function send(run: Run, skipped: Player?)
-	local place = run.Place
+	local place, vault = run.Place, run.Place.Vault
 	local clockOffset = workspace:GetServerTimeNow() - os.clock()
 	local crew = {}
 	for index, member in run.Crew do
@@ -117,6 +148,8 @@ local function send(run: Run, skipped: Player?)
 		Name = place.Name,
 		Position = place.Position,
 		Reward = place.Reward,
+		Difficulty = place.Difficulty,
+		Step = run.Step,
 		Crew = crew,
 		MinCrew = place.MinCrew,
 		MaxCrew = place.MaxCrew,
@@ -127,6 +160,8 @@ local function send(run: Run, skipped: Player?)
 		Typed = run.Typed,
 		HiddenAt = run.HiddenAt + clockOffset,
 		EndsAt = run.EndsAt + clockOffset,
+		Done = if run.Step == "Switch" then countSwitched(run) else run.TakenCount,
+		Needed = if run.Step == "Grab" and vault then vault.LootCount else #run.Crew,
 	}
 	for _, member in run.Crew do
 		if member ~= skipped then
@@ -151,10 +186,17 @@ local function showPattern(run: Run)
 	send(run)
 end
 
+local function clearScene(run: Run)
+	if run.Place.Vault and #run.Crew == 0 and run.Step ~= "Gather" then
+		getConfig().SetScene(run.Place, nil)
+	end
+end
+
 -- Takes everyone out of the run, and returns who they were.
 local function close(run: Run): { Player }
 	local crew = run.Crew
 	run.Crew = {}
+	clearScene(run)
 	for _, member in crew do
 		runs[member] = nil
 		RobberyNetwork.Changed:FireClient(member, nil)
@@ -168,33 +210,41 @@ local function fail(run: Run, message: string)
 	report(crew, run.Place, "Failed")
 end
 
--- Everyone runs with the take.
-local function escape(run: Run)
+local function startGetaway(player: Player, run: Run)
 	local place = run.Place
-	local crew = close(run)
-	for _, member in crew do
-		escaping[member] = true
-		local hasStarted = getConfig().StartGetaway(member, place, run.Take, function(isDone)
-			escaping[member] = nil
-			report({ member }, place, if isDone then "Escaped" else "Failed")
-		end)
-		if not hasStarted then
-			escaping[member] = nil
-			notify({ member }, "🎭 There was no way out with the loot.")
-			report({ member }, place, "Failed")
-		end
+	escaping[player] = true
+	local hasStarted = getConfig().StartGetaway(player, place, run.Take, function(isDone)
+		escaping[player] = nil
+		report({ player }, place, if isDone then "Escaped" else "Failed")
+	end)
+	if not hasStarted then
+		escaping[player] = nil
+		notify({ player }, "🎭 There was no way out with the loot.")
+		report({ player }, place, "Failed")
 	end
 end
 
--- One player is out, with nothing. The others go on while there are enough of them.
-local function drop(player: Player, run: Run, message: string)
+-- Everyone runs with the take.
+local function escape(run: Run)
+	for _, member in close(run) do
+		startGetaway(member, run)
+	end
+end
+
+local function remove(player: Player, run: Run)
 	local index = table.find(run.Crew, player)
 	if index then
 		table.remove(run.Crew, index)
 	end
 	runs[player] = nil
 	RobberyNetwork.Changed:FireClient(player, nil)
-	if run.Round == 0 then
+	clearScene(run)
+end
+
+-- One player is out, with nothing. The others go on while there are enough of them.
+local function drop(player: Player, run: Run, message: string)
+	remove(player, run)
+	if run.Step == "Gather" then
 		send(run)
 		return
 	end
@@ -202,6 +252,9 @@ local function drop(player: Player, run: Run, message: string)
 	report({ player }, run.Place, "Failed")
 	if #run.Crew == 0 then
 		return
+	elseif run.Step == "Grab" or (run.Step == "Switch" and #run.Crew >= run.Place.MinCrew) then
+		notify(run.Crew, `🎭 {player.DisplayName} is out. Keep going!`)
+		send(run)
 	elseif #run.Crew >= run.Place.MinCrew then
 		notify(run.Crew, `🎭 {player.DisplayName} is out. Here is a new pattern.`)
 		showPattern(run)
@@ -246,7 +299,7 @@ local function launch(run: Run): string?
 		end
 	end
 	-- Trying counts, so failing on purpose or leaving the game doesn't give another go.
-	placeReadyAt[place.Id] = os.time() + PLACE_COOLDOWN
+	placeReadyAt[place.Id] = os.time() + place.Cooldown
 	for _, member in run.Crew do
 		local state = getConfig().GetState(member)
 		if state then
@@ -255,7 +308,7 @@ local function launch(run: Run): string?
 		runs[member] = run
 		getConfig().OnChanged(member)
 	end
-	run.Round = 1
+	run.Step = "Pattern"
 	run.EndsAt = os.clock() + place.Seconds
 	showPattern(run)
 	report(table.clone(run.Crew), place, "Started")
@@ -266,12 +319,17 @@ local function createRun(player: Player, place: Place): Run
 	return {
 		Place = place,
 		Crew = { player },
-		Round = 0,
+		Step = "Gather",
+		Round = 1,
 		Take = 0,
 		Pattern = {},
 		Typed = 0,
 		HiddenAt = 0,
 		EndsAt = 0,
+		Switched = {},
+		Taken = {},
+		TakenCount = 0,
+		FreeAt = {},
 	}
 end
 
@@ -292,7 +350,7 @@ function Module:Join(player: Player, place: Place): string?
 		return problem
 	end
 	for _, run in runs :: { [Player]: Run } do
-		if run.Place.Id == place.Id and run.Round == 0 then
+		if run.Place.Id == place.Id and run.Step == "Gather" then
 			if #run.Crew >= place.MaxCrew then
 				return "🎭 That crew is full."
 			end
@@ -315,7 +373,7 @@ end
 function Module:Begin(player: Player): string?
 	local run = runs[player]
 	if run then
-		return if run.Round == 0 and run.Crew[1] == player then launch(run) else nil
+		return if run.Step == "Gather" and run.Crew[1] == player then launch(run) else nil
 	end
 	local place = getConfig().FindPlace(player)
 	if not place or escaping[player] then
@@ -327,7 +385,8 @@ end
 -- The leader takes the crew out with the take so far. Anyone else only leaves the crew.
 function Module:Stop(player: Player)
 	local run = runs[player]
-	if not run then
+	-- Past the patterns, the way out is the door.
+	if not run or run.Step == "Switch" or run.Step == "Grab" then
 		return
 	elseif run.Crew[1] == player and run.Take > 0 then
 		escape(run)
@@ -336,11 +395,18 @@ function Module:Stop(player: Player)
 	end
 end
 
+local function startStep(run: Run, step: "Switch" | "Grab", seconds: number)
+	run.Step = step
+	run.EndsAt = os.clock() + seconds
+	getConfig().SetScene(run.Place, step)
+	send(run)
+end
+
 -- Repeats the next shape of the pattern, when it is this player's turn.
 function Module:Press(player: Player, shape: unknown)
 	local run = runs[player]
 	-- Nobody can have repeated it while it was still being shown.
-	if not run or run.Round == 0 or os.clock() < run.HiddenAt then
+	if not run or run.Step ~= "Pattern" or os.clock() < run.HiddenAt then
 		return
 	end
 	local index = run.Typed + 1
@@ -359,8 +425,14 @@ function Module:Press(player: Player, shape: unknown)
 		return
 	end
 	local place = run.Place
-	run.Take = math.floor(place.Reward * run.Round / place.RoundCount)
-	if run.Round == place.RoundCount then
+	local isLast = run.Round == place.RoundCount
+	if place.Vault and isLast then
+		startStep(run, "Switch", place.Vault.SwitchSeconds)
+		return
+	elseif not place.Vault then
+		run.Take = math.floor(place.Reward * run.Round / place.RoundCount)
+	end
+	if isLast then
 		escape(run)
 		return
 	end
@@ -368,18 +440,82 @@ function Module:Press(player: Player, shape: unknown)
 	showPattern(run)
 end
 
+local function useSwitch(player: Player, run: Run, index: number, seconds: number): string?
+	for _, member in run.Crew do
+		local switched = run.Switched[member]
+		if
+			member ~= player
+			and switched
+			and switched.Index == index
+			and os.clock() - switched.At <= TOGETHER_SECONDS
+		then
+			return `🎭 {member.DisplayName} has this one. Use another.`
+		end
+	end
+	run.Switched[player] = { Index = index, At = os.clock() }
+	if countSwitched(run) == #run.Crew then
+		notify(run.Crew, "🎭 The vault is open! Grab the cash, then get out of the bank.")
+		startStep(run, "Grab", seconds)
+		return nil
+	end
+	send(run)
+	return `🎭 The others have {TOGETHER_SECONDS} seconds to use theirs!`
+end
+
+local function takeLoot(player: Player, run: Run, index: number, lootCount: number): string?
+	if run.Taken[index] then
+		return nil
+	elseif os.clock() < (run.FreeAt[player] or 0) then
+		return "🎭 You're still packing the last one."
+	end
+	run.Taken[index] = true
+	run.TakenCount += 1
+	run.FreeAt[player] = os.clock() + PACK_SECONDS
+	run.Take = math.floor(run.Place.Reward * run.TakenCount / lootCount)
+	send(run)
+	return nil
+end
+
+--[[
+	Uses a switch or takes loot. The caller checks that the player is next to it. Returns
+	whether it is used up, and a message when there is one.
+]]
+function Module:UseSpot(player: Player, place: Place, index: number): (boolean, string?)
+	local run = runs[player]
+	local vault = place.Vault
+	if not run or run.Place.Id ~= place.Id or not vault then
+		return false, "🎭 Only the crew that's robbing this place can use it."
+	elseif run.Step == "Switch" then
+		return false, useSwitch(player, run, index, vault.GrabSeconds)
+	elseif run.Step == "Grab" then
+		local problem = takeLoot(player, run, index, vault.LootCount)
+		return run.Taken[index] == true, problem
+	end
+	return false, nil
+end
+
 local function check(run: Run)
+	local vault = run.Place.Vault
+	local isInside = run.Step == "Switch" or run.Step == "Grab"
+	local distance = if vault and isInside then vault.Radius else RobberyTypes.Distance
 	for _, member in table.clone(run.Crew) do
 		-- Dropping one can end it for the others.
-		if
-			runs[member] == run
-			and not Reach.isNear(member, run.Place.Position, RobberyTypes.Distance)
-		then
+		if runs[member] ~= run or Reach.isNear(member, run.Place.Position, distance) then
+			continue
+		end
+		if run.Step == "Grab" and run.Take > 0 and Reach.getPosition(member) then
+			remove(member, run)
+			startGetaway(member, run)
+			send(run)
+		else
 			drop(member, run, "🎭 You left the loot behind.")
 		end
 	end
-	if run.Round > 0 and #run.Crew > 0 and os.clock() > run.EndsAt then
+	if run.Step ~= "Gather" and #run.Crew > 0 and os.clock() > run.EndsAt then
 		fail(run, "🎭 Out of time. Everything locked itself again.")
+	elseif run.Step == "Switch" then
+		-- Switches stop counting after a while.
+		send(run)
 	end
 end
 

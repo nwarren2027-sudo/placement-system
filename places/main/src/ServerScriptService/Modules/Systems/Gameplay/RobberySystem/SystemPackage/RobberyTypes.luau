@@ -1,19 +1,24 @@
 --!strict
 
+-- Gather: waiting for the leader to start. Pattern: repeating shapes. Banks go on with
+-- Switch: everyone uses a different switch together, and Grab: taking what the vault holds.
+export type Step = "Gather" | "Pattern" | "Switch" | "Grab"
+
 -- What each player in a robbery sees. Shapes are numbers from 1 to ShapeCount, and times
 -- are in workspace:GetServerTimeNow().
 export type View = {
 	Name: string,
 	Position: Vector3,
-	-- What each player gets for every pattern.
+	-- What each player gets for all of it.
 	Reward: number,
+	Difficulty: string?,
+	Step: Step,
 	-- The first one leads.
 	Crew: { { Name: string, UserId: number } },
 	MinCrew: number,
 	MaxCrew: number,
-	-- What the finished patterns are worth to each player.
+	-- What each player has so far.
 	Take: number,
-	-- 0 while the crew gathers.
 	Round: number,
 	RoundCount: number,
 	Pattern: { number },
@@ -22,6 +27,9 @@ export type View = {
 	-- The pattern hides, and presses count, from here on.
 	HiddenAt: number,
 	EndsAt: number,
+	-- Switches used, or loot taken.
+	Done: number,
+	Needed: number,
 }
 
 local Module = { ShapeCount = 4, Distance = 18 }

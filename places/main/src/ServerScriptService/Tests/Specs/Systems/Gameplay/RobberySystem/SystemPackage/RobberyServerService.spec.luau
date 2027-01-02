@@ -39,6 +39,7 @@ local place: any
 local problem: string?
 local getaway: { Take: number, End: (isDone: boolean) -> () }?
 local getawayCount = 0
+local scene: string?
 local stages = {} :: { string }
 local now = 0
 
@@ -88,8 +89,9 @@ describe("RobberyServerService", function()
 			Seconds = 50,
 			MinCrew = 1,
 			MaxCrew = 1,
+			Cooldown = PLACE_COOLDOWN,
 		}
-		problem, getaway, getawayCount, view, stages = nil, nil, 0, nil, {}
+		problem, getaway, getawayCount, view, stages, scene = nil, nil, 0, nil, {}, nil
 		RobberyServerService:Configure({
 			FindPlace = function()
 				return place
@@ -105,6 +107,9 @@ describe("RobberyServerService", function()
 				getawayCount += 1
 				return true
 			end,
+			SetScene = function(_, newScene)
+				scene = newScene
+			end,
 			Notify = function() end,
 			OnChanged = function() end,
 		})
@@ -114,8 +119,10 @@ describe("RobberyServerService", function()
 	afterEach(function()
 		for _, member in { player, partner } do
 			RobberyServerService:Stop(member)
-			member.Character:Destroy()
+			member.Character:ClearAllChildren()
 		end
+		-- A crew in a vault is only out once the next check finds them gone.
+		jest.advanceTimersByTime(1000)
 		if getaway then
 			getaway.End(false)
 		end
@@ -296,6 +303,85 @@ describe("RobberyServerService", function()
 			expect(getaway).toBeNil()
 			expect(RobberyServerService:IsRobbing(player)).toBe(false)
 			expect(states[player].NextRobberyAt > now).toBe(true)
+		end)
+	end)
+
+	describe("in a bank", function()
+		beforeEach(function()
+			place.MinCrew, place.MaxCrew, place.RoundCount = 2, 2, 1
+			place.Vault = { SwitchSeconds = 40, GrabSeconds = 40, LootCount = 4, Radius = 60 }
+			crew = { player, partner }
+			RobberyServerService:Join(player, place)
+			RobberyServerService:Join(partner, place)
+			RobberyServerService:Begin(player)
+			answer(true)
+		end)
+
+		local function openVault()
+			RobberyServerService:UseSpot(player, place, 1)
+			RobberyServerService:UseSpot(partner, place, 2)
+		end
+
+		local function leave(member: any)
+			member.Character.HumanoidRootPart.Position = Vector3.new(70, 0, 0)
+			jest.advanceTimersByTime(1000)
+		end
+
+		it("opens only when everyone uses their own switch at the same time", function()
+			local before = scene
+			RobberyServerService:UseSpot(player, place, 1)
+			RobberyServerService:UseSpot(partner, place, 1)
+			local withSameSwitch = scene
+			jest.advanceTimersByTime(7000)
+			RobberyServerService:UseSpot(partner, place, 2)
+			local afterLongWait = scene
+			RobberyServerService:UseSpot(player, place, 1)
+
+			expect({ before, withSameSwitch, afterLongWait }).toEqual({
+				"Switch",
+				"Switch",
+				"Switch",
+			})
+			expect(scene).toBe("Grab")
+		end)
+
+		it("pays each player what was taken by the time they got out", function()
+			openVault()
+			RobberyServerService:UseSpot(player, place, 1)
+			RobberyServerService:UseSpot(partner, place, 1)
+			RobberyServerService:UseSpot(partner, place, 2)
+			leave(partner)
+			local partnerTake = getaway and getaway.Take
+			jest.advanceTimersByTime(3000)
+			RobberyServerService:UseSpot(player, place, 3)
+			leave(player)
+
+			expect(partnerTake).toBe(REWARD / 2)
+			expect(getaway and getaway.Take).toBe(REWARD * 3 / 4)
+			expect(scene).toBeNil()
+		end)
+
+		it("makes a player pack one bag before taking the next", function()
+			openVault()
+			RobberyServerService:UseSpot(player, place, 1)
+			local isTaken = RobberyServerService:UseSpot(player, place, 2)
+
+			expect(isTaken).toBe(false)
+			expect(view.Done).toBe(1)
+		end)
+
+		it("gives nothing when time runs out inside, or to someone who isn't in on it", function()
+			openVault()
+			local third = createPlayer("Third one")
+			local wasTaken = RobberyServerService:UseSpot(third, place, 1)
+			RobberyServerService:UseSpot(player, place, 2)
+			jest.advanceTimersByTime(41 * 1000)
+			third.Character:Destroy()
+
+			expect(wasTaken).toBe(false)
+			expect(getaway).toBeNil()
+			expect(RobberyServerService:IsRobbing(player)).toBe(false)
+			expect(scene).toBeNil()
 		end)
 	end)
 end)

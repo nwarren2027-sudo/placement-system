@@ -23,7 +23,7 @@ local Module = {}
 Module.ShowSeconds = 6
 
 local stack = nil :: Frame?
-local neighbor = nil :: GuiObject?
+local neighbors = {} :: { GuiObject }
 local shown = {} :: { { Label: TextLabel, EndsAt: number } }
 local recent = {} :: { Notice }
 local listeners = {} :: { () -> () }
@@ -39,16 +39,19 @@ end
 
 -- Keeps messages below something at the top of the screen, on screens too narrow for both.
 function Module:KeepBelow(object: GuiObject)
-	neighbor = object
+	table.insert(neighbors, object)
 end
 
 local function getTop(frame: Frame): number
-	if not neighbor or not neighbor.Visible then
-		return EDGE
-	end
-	local right = neighbor.AbsolutePosition.X + neighbor.AbsoluteSize.X
 	local left = frame.AbsolutePosition.X + (frame.AbsoluteSize.X - MAX_WIDTH) / 2
-	return if right > left then EDGE * 2 + neighbor.AbsoluteSize.Y else EDGE
+	local top = EDGE
+	for _, neighbor in neighbors do
+		local right = neighbor.AbsolutePosition.X + neighbor.AbsoluteSize.X
+		if neighbor.Visible and right > left then
+			top = math.max(top, EDGE * 2 + neighbor.AbsoluteSize.Y)
+		end
+	end
+	return top
 end
 
 local function removeShown(index: number)

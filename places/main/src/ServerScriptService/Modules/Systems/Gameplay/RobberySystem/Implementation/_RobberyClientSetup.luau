@@ -2,6 +2,12 @@
 
 const Players = game:GetService("Players")
 
+const HudClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/HudClientService"
+)
+const NoticeClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/NoticeClientService"
+)
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const RobberyClientService = require("../SystemPackage/RobberyClientService")
 const RobberyTypes = require("../SystemPackage/RobberyTypes")
@@ -18,6 +24,8 @@ const SHAPES = {
 }
 
 const FACE = 88
+-- Where a job's box goes, which a robber never has at the same time.
+const TRACKER_SIZE, TRACKER_OFFSET = Vector2.new(262, 92), Vector2.new(146, 0)
 
 local Module = {}
 
@@ -43,7 +51,7 @@ local function buildAsync()
 	local row = Panel.createCard({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 88),
-		Size = UDim2.fromOffset(8 * SLOT + 12, SLOT + 6),
+		Size = UDim2.fromOffset(9 * SLOT + 6, SLOT + 6),
 	}, root)
 	Panel.create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -161,6 +169,7 @@ local function buildAsync()
 			return
 		end
 		hint.Text = `👥 Team {#view.Crew}/{view.MaxCrew}. Up to {formatMoney(view.Reward)} each!`
+			.. if view.Difficulty then ` ({view.Difficulty})` else ""
 		hint.TextColor3 = Panel.TextColor
 		for index = 1, view.MaxCrew do
 			local member = view.Crew[index]
@@ -195,7 +204,7 @@ local function buildAsync()
 		if not view then
 			return
 		end
-		local isGathering = view.Round == 0
+		local isGathering = view.Step == "Gather"
 		team.Visible = isGathering
 		for _, item in { row, timeLabel, progressLabel, table.unpack(buttons) } :: { GuiObject } do
 			item.Visible = not isGathering
@@ -213,10 +222,14 @@ local function buildAsync()
 				else `Waiting for {view.Crew[1].Name} to start`
 			return
 		end
-		progressLabel.Text = `Pattern {Panel.tint(
-			`{view.Round}/{view.RoundCount}`,
-			Panel.AccentColor
-		)}   {Panel.tint(formatMoney(view.Take), Panel.MoneyColor)} of {formatMoney(view.Reward)}`
+		-- A bank's patterns only open the way to the money.
+		local money = if view.Difficulty
+			then ""
+			else `   {Panel.tint(formatMoney(view.Take), Panel.MoneyColor)} of {formatMoney(
+				view.Reward
+			)}`
+		progressLabel.Text =
+			`Pattern {Panel.tint(`{view.Round}/{view.RoundCount}`, Panel.AccentColor)}{money}`
 		mainButton.BackgroundColor3 = Panel.DangerColor
 		mainButton.Text = if not isLeader()
 			then "Leave the crew"
@@ -254,7 +267,7 @@ local function buildAsync()
 		end
 	end
 	mainButton.Activated:Connect(function()
-		if view and view.Round == 0 then
+		if view and view.Step == "Gather" then
 			if isLeader() and #view.Crew >= view.MinCrew then
 				RobberyClientService:Begin()
 			end
@@ -264,8 +277,9 @@ local function buildAsync()
 	end)
 
 	RobberyClientService:ObserveChanged(function(newView)
-		view = newView
-		if not newView then
+		local isPuzzle = newView and (newView.Step == "Gather" or newView.Step == "Pattern")
+		view = if isPuzzle then newView else nil
+		if not newView or not isPuzzle then
 			panel:Close()
 			return
 		end
@@ -273,7 +287,7 @@ local function buildAsync()
 		render()
 		if not panel:IsOpen() then
 			panel:Open(
-				if newView.Round == 0 then mainButton else buttons[1],
+				if newView.Step == "Gather" then mainButton else buttons[1],
 				{ Position = newView.Position, Distance = RobberyTypes.Distance }
 			)
 		end
@@ -281,7 +295,7 @@ local function buildAsync()
 	local wasHidden = false
 	while true do
 		task.wait(0.1)
-		if view and view.Round > 0 then
+		if view and view.Step == "Pattern" then
 			local leftOver = math.max(view.EndsAt - workspace:GetServerTimeNow(), 0)
 			timeLabel.Text = `⏱ {Panel.tint(
 				string.format("0:%02d", math.ceil(leftOver)),
@@ -295,8 +309,67 @@ local function buildAsync()
 	end
 end
 
+-- What to do in a bank once the patterns are done.
+local function buildTracker()
+	local cluster =
+		HudClientService:CreateCluster("HeistTracker", Vector2.zero, TRACKER_SIZE, TRACKER_OFFSET)
+	cluster.Visible = false
+	NoticeClientService:KeepBelow(cluster)
+	cluster.BackgroundColor3 = Panel.PanelColor
+	cluster.BackgroundTransparency = 0.1
+	Panel.create("UICorner", { CornerRadius = UDim.new(0, 8) }, cluster)
+	Panel.create("UIStroke", { Color = Panel.BorderColor, Thickness = 1.5 }, cluster)
+	local function addLabel(y: number, height: number, properties: { [string]: any }): TextLabel
+		local label = Panel.createLabel(properties, cluster)
+		label.Position = UDim2.fromOffset(10, y)
+		label.Size = UDim2.new(1, -20, 0, height)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		return label
+	end
+	local title = addLabel(6, 20, { TextSize = 16, Font = Panel.BoldFont })
+	local status = addLabel(26, 18, { TextSize = 15, RichText = true })
+	local goal = addLabel(46, 40, { TextSize = 16, TextYAlignment = Enum.TextYAlignment.Top })
+
+	local view = nil :: RobberyTypes.View?
+	local function update()
+		if not view then
+			return
+		end
+		local left = math.ceil(math.max(view.EndsAt - workspace:GetServerTimeNow(), 0))
+		local time = Panel.tint(
+			string.format("⏱ 0:%02d", left),
+			if left < 10 then Panel.DangerColor else Panel.TextColor
+		)
+		status.Text = if view.Step == "Grab"
+			then `{time}   {Panel.tint(formatMoney(view.Take), Panel.MoneyColor)} each`
+			else time
+	end
+	RobberyClientService:ObserveChanged(function(newView)
+		local isShown = newView ~= nil and (newView.Step == "Switch" or newView.Step == "Grab")
+		cluster.Visible = isShown
+		view = if isShown then newView else nil
+		if not view then
+			return
+		end
+		title.Text = `🎭 {view.Name}`
+		local count = `{view.Done}/{view.Needed}`
+		goal.Text = if view.Step == "Switch"
+			then `Hack one glowing computer each, all together: {count}`
+			elseif view.Done == view.Needed then "That's all of it. Get out of the bank!"
+			else `Grab the cash in the vault: {count}. Then get out of the bank!`
+		update()
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			update()
+		end
+	end)
+end
+
 function Module:Init()
 	task.spawn(buildAsync)
+	buildTracker()
 end
 
 return Module
