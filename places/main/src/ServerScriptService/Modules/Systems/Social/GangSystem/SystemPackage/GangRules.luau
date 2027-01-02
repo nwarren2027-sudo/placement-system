@@ -34,6 +34,14 @@ export type Gang = {
 	SafeUntil: number?,
 	FrozenUntil: number?,
 	RaidReadyAt: number?,
+	-- See GangProgress. Counts are by activity id, and Today holds those of Day, which
+	-- counts days since 1970.
+	Progress: {
+		Reputation: number,
+		Totals: { [string]: number },
+		Day: number,
+		Today: { [string]: number },
+	}?,
 	-- Nobody is left. Kept so that other servers find out.
 	IsGone: boolean?,
 }
@@ -100,6 +108,7 @@ local function copy(gang: Gang): Gang
 	end
 	return new
 end
+Module.copy = copy
 
 function Module.getMember(gang: Gang, userId: number): Member?
 	return if gang.IsGone then nil else gang.Members[tostring(userId)]

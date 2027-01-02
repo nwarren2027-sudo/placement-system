@@ -117,12 +117,18 @@ local shifts = {} :: { [Player]: State? }
 local boards = {} :: { [Player]: Vector3? }
 local limiter = RateLimiter.new(4)
 local random = Random.new()
+local finishListeners = {} :: { (player: Player, jobId: string) -> () }
 
 local function getConfig(): Config
 	if not config then
 		error("JobServerService:Configure must be called first")
 	end
 	return config
+end
+
+-- Runs the listener each time a player finishes a job.
+function Module:ObserveFinished(listener: (player: Player, jobId: string) -> ())
+	table.insert(finishListeners, listener)
 end
 
 --[[
@@ -218,6 +224,9 @@ local function finishRun(player: Player, shift: State)
 	end
 	if amount > 0 and not getConfig().Pay(player, shift.JobId, amount) then
 		getConfig().Notify(player, "Your pay couldn't be added. Your cash may be full.")
+	end
+	for _, listener in finishListeners do
+		listener(player, shift.JobId)
 	end
 end
 

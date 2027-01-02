@@ -66,6 +66,7 @@ local config = nil :: Config?
 local raid = nil :: Raid?
 local isStarting = false
 local stunnedUntil = {} :: { [Player]: number? }
+local finishListeners = {} :: { (raid: Raid, taken: number, kept: number) -> () }
 local limiter = RateLimiter.new(4)
 
 local function getConfig(): Config
@@ -77,6 +78,14 @@ end
 
 function Module:Configure(newConfig: Config)
 	config = newConfig
+end
+
+--[[
+	Runs the listener when a raid is over, with how many crates were taken and how many kept.
+	Nobody keeps any in a raid that one side walked out of.
+]]
+function Module:ObserveFinished(listener: (raid: Raid, taken: number, kept: number) -> ())
+	table.insert(finishListeners, listener)
 end
 
 function Module:GetRaid(): Raid?
@@ -232,7 +241,7 @@ local function countTaken(now: Raid): number
 	return count
 end
 
-local function finish(now: Raid)
+local function finish(now: Raid, isAbandoned: boolean)
 	local count = countTaken(now)
 	for index, crate in now.Crates do
 		if crate.Carrier then
@@ -243,6 +252,9 @@ local function finish(now: Raid)
 	raid = nil
 	local settings = getConfig()
 	settings.OnChanged(nil)
+	for _, listener in finishListeners do
+		listener(now, count, if isAbandoned then 0 else #now.Crates - count)
+	end
 	local attacker, defender = now.Attacker, now.Defender
 	if count == 0 then
 		notifyGang(attacker.Id, `🚨 The raid is over. {defender.Name} kept every crate.`)
@@ -343,7 +355,7 @@ function Module:Step()
 	local isAbandoned = #getPeople(now.Attacker.Id) == 0 or #getPeople(now.Defender.Id) == 0
 	local isTimeOver = os.clock() >= now.EndsAt
 	if isAbandoned or countTaken(now) == #now.Crates or isTimeOver and now.Phase == "Raid" then
-		finish(now)
+		finish(now, isAbandoned)
 	elseif isTimeOver then
 		now.Phase = "Raid"
 		now.EndsAt = os.clock() + RaidRules.RaidSeconds

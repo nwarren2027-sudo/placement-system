@@ -5,6 +5,7 @@ const Players = game:GetService("Players")
 
 const GangCatalog = require("./GangCatalog")
 const GangClientService = require("../SystemPackage/GangClientService")
+const GangProgress = require("../SystemPackage/GangProgress")
 const GangRules = require("../SystemPackage/GangRules")
 const GangStashPanel = require("./GangStashPanel")
 const NavigationClientService = require(
@@ -54,6 +55,7 @@ type Page =
 	| "Headquarters"
 	| "Territory"
 	| "Raids"
+	| "Progress"
 	| "Look"
 	| "Start"
 	| "Invitations"
@@ -69,6 +71,11 @@ local personId = 0
 local look = { Emblem = GangCatalog.Emblems[1], Color = GangCatalog.Colors[1].Id }
 -- Kept here, because every change draws the page again.
 local typedName, typedAmount = "", ""
+
+-- 1234567 becomes "1,234,567".
+local function formatNumber(number: number): string
+	return (string.gsub(formatMoney(number), "%$", ""))
+end
 
 local function createEmblem(emblem: string, color: string, size: number, parent: Instance): Frame
 	local tile = Panel.createCard({
@@ -102,6 +109,21 @@ local function createBox(placeholder: string, text: string, parent: Instance): T
 		Color = Panel.BorderColor,
 	}, box)
 	return box
+end
+
+-- Covers a look that needs a higher level.
+local function addLock(button: TextButton, level: number)
+	button.AutoButtonColor = false
+	button.Selectable = false
+	button.BackgroundTransparency = 0.6
+	button.TextTransparency = 0.6
+	Panel.createLabel({
+		Text = `Lv {level}`,
+		Size = UDim2.fromScale(1, 1),
+		TextSize = 16,
+		Font = Panel.BoldFont,
+		TextStrokeTransparency = 0.3,
+	}, button)
 end
 
 -- What someone of this rank can do, in a few words.
@@ -144,9 +166,9 @@ local function buildAsync()
 		end
 	end
 
-	local function addList(height: number): ScrollingFrame
+	local function addList(height: number, y: number?): ScrollingFrame
 		local list = Panel.createList(
-			UDim2.fromOffset(PAGE_X, 66),
+			UDim2.fromOffset(PAGE_X, y or 66),
 			UDim2.fromOffset(PAGE_WIDTH, height),
 			content
 		)
@@ -172,10 +194,17 @@ local function buildAsync()
 		end)
 	end
 
-	-- Two rows of emblems and one of colors.
-	local function addLookPicker(y: number, onPicked: () -> ())
+	-- Rows of emblems, and then of colors. A new gang sees only what it can have.
+	local function addLookPicker(y: number, gang: GangRules.Gang?, onPicked: () -> ())
+		local level = if gang then GangProgress.getLevel(gang) else 1
+		local rows = 0
 		for index, emblem in GangCatalog.Emblems do
+			local needed = GangCatalog.getLookLevel(emblem)
+			if not gang and needed > 1 then
+				continue
+			end
 			local column, row = (index - 1) % 6, (index - 1) // 6
+			rows = row + 1
 			local button = Panel.createButton(emblem, UDim2.fromOffset(EMBLEM_WIDTH, TILE), content)
 			button.Name = emblem
 			button.Position =
@@ -184,12 +213,21 @@ local function buildAsync()
 			button.BackgroundColor3 = if look.Emblem == emblem
 				then Panel.SelectedColor
 				else Panel.TileColor
+			if needed > level then
+				addLock(button, needed)
+				continue
+			end
 			button.Activated:Connect(function()
 				look.Emblem = emblem
 				onPicked()
 			end)
 		end
 		for index, entry in GangCatalog.Colors do
+			local needed = GangCatalog.getLookLevel(entry.Id)
+			if not gang and needed > 1 then
+				continue
+			end
+			local column, row = (index - 1) % 8, (index - 1) // 8
 			local isPicked = look.Color == entry.Id
 			local button = Panel.create("TextButton", {
 				Name = entry.Id,
@@ -200,11 +238,15 @@ local function buildAsync()
 				BackgroundColor3 = entry.Color,
 				Size = UDim2.fromOffset(TILE, 44),
 				Position = UDim2.fromOffset(
-					PAGE_X + (index - 1) * (TILE + 8),
-					y + 2 * (TILE + 8) + 4
+					PAGE_X + column * (TILE + 8),
+					y + rows * (TILE + 8) + 4 + row * 50
 				),
 			}, content)
 			Panel.create("UICorner", { CornerRadius = UDim.new(0, 6) }, button)
+			if needed > level then
+				addLock(button, needed)
+				continue
+			end
 			button.Activated:Connect(function()
 				look.Color = entry.Id
 				onPicked()
@@ -220,7 +262,7 @@ local function buildAsync()
 		nameBox:GetPropertyChangedSignal("Text"):Connect(function()
 			typedName = nameBox.Text
 		end)
-		addLookPicker(128, render)
+		addLookPicker(128, nil, render)
 		local price = formatMoney(GangCatalog.Price)
 		local button = addButton(`Start gang  {price}`, PAGE_X, 338, PAGE_WIDTH - 10)
 		button.Activated:Connect(function()
@@ -657,7 +699,7 @@ local function buildAsync()
 			list,
 			0,
 			`You hold {held} of {TerritoryRules.MaxHeld}`,
-			`Each pays {formatMoney(TerritoryCatalog.Pay)} every {TerritoryRules.PaySeconds / 60} minutes`,
+			`Each pays {formatMoney(TerritoryCatalog.getPay(GangProgress.getLevel(gang)))} every {TerritoryRules.PaySeconds / 60} minutes`,
 			{}
 		)
 	end
@@ -710,15 +752,118 @@ local function buildAsync()
 
 	local function renderLook(gang: GangRules.Gang)
 		look.Emblem, look.Color = gang.Emblem, gang.Color
-		addLookPicker(66, function()
+		addLookPicker(66, gang, function()
 			GangClientService:Request("SetLook", look.Emblem, look.Color)
 		end)
+		-- Beside the second row of colors.
+		local back = addButton("Back", PAGE_X + 3 * (TILE + 8), 294, 288)
+		back.BackgroundColor3 = Panel.TileColor
+		back.Activated:Connect(function()
+			show("Progress")
+		end)
+	end
+
+	local function addLevelCard(gang: GangRules.Gang)
+		local level, reputation = GangProgress.getLevel(gang), GangProgress.getReputation(gang)
+		local start, goal = GangProgress.Levels[level], GangProgress.Levels[level + 1]
+		local card = Panel.createCard({
+			Name = "Level",
+			Position = UDim2.fromOffset(PAGE_X, 66),
+			Size = UDim2.fromOffset(PAGE_WIDTH - 10, 92),
+		}, content)
+		local function addText(text: string, y: number, size: number, options: { [string]: any })
+			local label = Panel.createLabel({
+				Text = text,
+				Position = UDim2.fromOffset(16, y),
+				Size = UDim2.new(1, -32, 0, size + 4),
+				TextSize = size,
+				TextXAlignment = LEFT,
+			}, card)
+			for name, value in options do
+				(label :: any)[name] = value
+			end
+		end
+		addText(`Level {level}`, 8, 24, { Font = Panel.BoldFont })
+		addText(
+			if goal
+				then `{formatNumber(reputation)} / {formatNumber(goal)} reputation`
+				else `{formatNumber(reputation)} reputation`,
+			12,
+			16,
+			{ TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Panel.MutedColor }
+		)
+		addText(
+			if goal
+				then `Level {level + 1}: {GangCatalog.describeLevel(level + 1)}`
+				else `The top level: {GangCatalog.describeLevel(level)}`,
+			64,
+			15,
+			{ TextColor3 = Panel.MoneyColor }
+		)
+		local track = Panel.create("Frame", {
+			Position = UDim2.fromOffset(16, 44),
+			Size = UDim2.new(1, -32, 0, 12),
+			BackgroundColor3 = DARK,
+		}, card)
+		local share = if goal then (reputation - start) / (goal - start) else 1
+		local bar = Panel.create("Frame", {
+			Size = UDim2.fromScale(share, 1),
+			BackgroundColor3 = Panel.AccentColor,
+		}, track)
+		for _, frame in { track, bar } do
+			Panel.create("UICorner", { CornerRadius = UDim.new(1, 0) }, frame)
+		end
+	end
+
+	local function renderProgress(gang: GangRules.Gang, mine: GangRules.Member)
+		addLevelCard(gang)
+		local list = addList(224, 166)
+		if GangRules.can(gang, mine.Rank, "ChangeLook") then
+			Panel.createRow(list, 0, `{gang.Emblem} Your look`, "New ones come with levels", {
+				{
+					Text = "Change",
+					OnPressed = function()
+						show("Look")
+					end,
+				},
+			})
+		end
+		local now = math.floor(workspace:GetServerTimeNow())
+		for index, entry in GangProgress.Activities do
+			local today = GangProgress.getToday(gang, entry.Id, now)
+			local total = formatNumber(GangProgress.getTotal(gang, entry.Id))
+			Panel.createRow(
+				list,
+				index,
+				`{entry.Icon} {entry.Text}  +{entry.Reputation}`,
+				`{today} of {entry.Daily} today  ·  {total} in all`,
+				{}
+			)
+		end
+		for index, achievement in GangProgress.Achievements do
+			local total = GangProgress.getTotal(gang, achievement.Activity)
+			local isDone = GangProgress.hasAchievement(gang, achievement)
+			local icon = ""
+			for _, entry in GangProgress.Activities do
+				icon = if entry.Id == achievement.Activity then entry.Icon else icon
+			end
+			Panel.createRow(
+				list,
+				100 + index,
+				`{if isDone then "🏅" else "🔒"} {achievement.Name}  +{achievement.Reputation}`,
+				if isDone
+					then `Done  ·  {icon} {formatNumber(achievement.Goal)}`
+					else `{icon} {formatNumber(total)} of {formatNumber(achievement.Goal)}`,
+				{}
+			)
+		end
 	end
 
 	local function addTabs(tabs: { { Page: Page, Text: string } })
 		for index, tab in tabs do
 			local isOpen = tab.Page == page
 				or tab.Page == "Roster" and (page == "Invite" or page == "Person")
+				or tab.Page == "Progress" and page == "Look"
 			local button =
 				Panel.createButton(tab.Text, UDim2.fromOffset(TAB_WIDTH, TAB_HEIGHT), content)
 			button.Name = tab.Page
@@ -779,9 +924,9 @@ local function buildAsync()
 		end
 		addHeader(
 			gang.Name,
-			`👑 {leader}   👥 {GangRules.countMembers(gang)}/{GangRules.getMaxMembers(gang)}   💰 {formatMoney(
-				gang.Funds
-			)}   You: {mine.Rank}`,
+			`⭐ Level {GangProgress.getLevel(gang)}   👑 {leader}   👥 {GangRules.countMembers(
+				gang
+			)}/{GangRules.getMaxMembers(gang)}   💰 {formatMoney(gang.Funds)}   You: {mine.Rank}`,
 			createEmblem(gang.Emblem, gang.Color, 44, content)
 		)
 		local tabs = {
@@ -790,15 +935,12 @@ local function buildAsync()
 			{ Page = "Headquarters" :: Page, Text = "HQ" },
 			{ Page = "Territory" :: Page, Text = "Territory" },
 			{ Page = "Raids" :: Page, Text = "Raids" },
+			{ Page = "Progress" :: Page, Text = "Progress" },
 		}
-		local canChangeLook = GangRules.can(gang, mine.Rank, "ChangeLook")
-		if canChangeLook then
-			table.insert(tabs, { Page = "Look" :: Page, Text = "Look" })
-		end
 		if
 			page == "Start"
 			or page == "Invitations"
-			or page == "Look" and not canChangeLook
+			or page == "Look" and not GangRules.can(gang, mine.Rank, "ChangeLook")
 			or page == "Invite" and not GangRules.can(gang, mine.Rank, "Invite")
 		then
 			page = "Roster"
@@ -818,6 +960,8 @@ local function buildAsync()
 			renderRaids(gang, mine)
 		elseif page == "Money" then
 			renderMoney(gang, mine)
+		elseif page == "Progress" then
+			renderProgress(gang, mine)
 		else
 			renderLook(gang)
 		end

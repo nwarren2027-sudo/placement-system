@@ -106,6 +106,10 @@ describe("RaidServerService", function()
 		startRaid()
 		steal(1)
 		steal(2)
+		local result = {}
+		RaidServerService:ObserveFinished(function(_, taken, kept)
+			result = { taken, kept }
+		end)
 		-- Still on its way when the time is up.
 		raider.IsAtFlag = false
 		RaidServerService:UseCrate(raider, 3)
@@ -113,6 +117,7 @@ describe("RaidServerService", function()
 		wait(300)
 
 		expect(RaidServerService:GetRaid()).toBeNil()
+		expect(result).toEqual({ 2, 3 })
 		expect(funds).toEqual({ Red = 20000 + 2 * CRATE, Blue = 50000 - 2 * CRATE, Green = 20000 })
 	end)
 

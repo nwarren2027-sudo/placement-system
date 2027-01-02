@@ -11,6 +11,7 @@ const DataServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
 )
 const GangCatalog = require("./GangCatalog")
+const GangProgress = require("../SystemPackage/GangProgress")
 const GangRules = require("../SystemPackage/GangRules")
 const GangServerService = require("../SystemPackage/GangServerService")
 const GangStore = require("../SystemPackage/GangStore")
@@ -62,7 +63,7 @@ local function updateTag(player: Player, gang: GangRules.Gang?)
 		PlayerToHideFrom = player,
 	}, root)
 	Panel.createLabel({
-		Text = `{gang.Emblem} {gang.Name}`,
+		Text = `{gang.Emblem} {gang.Name}  Lv {GangProgress.getLevel(gang)}`,
 		Size = UDim2.fromScale(1, 1),
 		TextColor3 = GangCatalog.getColor(gang.Color),
 		TextStrokeTransparency = 0.3,
@@ -211,7 +212,13 @@ function Module:Init()
 		SaleShare = GangCatalog.SaleShare,
 		IsAtHeadquarters = Headquarters.isAtDoor,
 		IsAtStash = Headquarters.isAtStash,
-		IsLook = GangCatalog.isLook,
+		IsLook = function(emblem, color, gang)
+			return GangCatalog.isLook(
+				emblem,
+				color,
+				if gang then GangProgress.getLevel(gang) else 1
+			)
+		end,
 		IsNameFineAsync = isNameFineAsync,
 		Notify = function(player, message)
 			InteractionServerService:Notify(player, message)

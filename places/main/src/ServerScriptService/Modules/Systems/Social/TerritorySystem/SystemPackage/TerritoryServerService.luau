@@ -17,9 +17,12 @@ export type State = {
 	Contest: Contest,
 	Status: TerritoryRules.Status,
 }
+-- What a gang gets out of territory.
+export type Event = "Captured" | "Paid"
 export type Config = {
 	Ids: { string },
-	Pay: number,
+	-- What one neighborhood pays this gang each time.
+	GetPay: (gangId: string) -> number,
 	-- Everyone at the flag who belongs to a gang and may take part.
 	GetPeople: (id: string) -> { Player },
 	-- Nil for someone without a gang.
@@ -50,6 +53,7 @@ local holdings = TerritoryRules.create()
 local contests = {} :: { [string]: Contest }
 local warnedAt = {} :: { [string]: number? }
 local isSaving = {} :: { [string]: boolean? }
+local earnListeners = {} :: { (gangId: string, event: Event, count: number) -> () }
 local taking = {} :: { [Player]: string? }
 
 local function getConfig(): Config
@@ -63,6 +67,17 @@ function Module:Configure(newConfig: Config)
 	config = newConfig
 	for _, id in newConfig.Ids do
 		contests[id] = { Progress = 0 }
+	end
+end
+
+-- Runs the listener when a gang takes a neighborhood, and when some pay it.
+function Module:ObserveEarned(listener: (gangId: string, event: Event, count: number) -> ())
+	table.insert(earnListeners, listener)
+end
+
+local function report(gangId: string, event: Event, count: number)
+	for _, listener in earnListeners do
+		listener(gangId, event, count)
 	end
 end
 
@@ -114,6 +129,7 @@ local function captureAsync(id: string, gang: Gang)
 		)
 		return
 	end
+	report(gang.Id, "Captured", 1)
 	settings.NotifyGang(gang.Id, `🚩 {name} is yours! It pays your gang while you hold it.`)
 	if old then
 		settings.NotifyGang(old.GangId, `🚩 {gang.Name} took {name} from your gang.`)
@@ -202,10 +218,12 @@ function Module:PayAsync()
 			count = due
 			return new
 		end)
-		if changed and settings.AddFundsAsync(gangId, count * settings.Pay) then
+		local amount = count * settings.GetPay(gangId)
+		if changed and settings.AddFundsAsync(gangId, amount) then
+			report(gangId, "Paid", count)
 			settings.NotifyGang(
 				gangId,
-				`🚩 Your territory paid {formatMoney(count * settings.Pay)} into the gang's funds.`
+				`🚩 Your territory paid {formatMoney(amount)} into the gang's funds.`
 			)
 		end
 	end

@@ -1,5 +1,9 @@
 --!strict
 
+const GangProgress = require(
+	"@game/ServerScriptService/Modules/Systems/Social/GangSystem/SystemPackage/GangProgress"
+)
+
 export type Territory = {
 	Id: string,
 	Name: string,
@@ -13,8 +17,8 @@ local Module = {}
 
 Module.District = "Southside"
 Module.StoreKey = "Territories"
--- For each neighborhood, every TerritoryRules.PaySeconds.
-Module.Pay = 1000
+-- For each neighborhood, every TerritoryRules.PaySeconds, to a gang of the first level.
+const PAY = 1000
 Module.Radius = 15
 
 -- The ids are saved. Never rename or reuse one.
@@ -50,5 +54,9 @@ Module.Territories = {
 		Flag = Vector2.new(-2633, 1080),
 	},
 } :: { Territory }
+
+function Module.getPay(gangLevel: number): number
+	return math.round(PAY * (1 + GangProgress.getRentBonus(gangLevel)))
+end
 
 return Module

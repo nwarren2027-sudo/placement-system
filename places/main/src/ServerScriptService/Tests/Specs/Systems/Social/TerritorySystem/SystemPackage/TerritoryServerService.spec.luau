@@ -48,7 +48,9 @@ describe("TerritoryServerService", function()
 		TerritoryServerService = require(PACKAGE.TerritoryServerService) :: any
 		TerritoryServerService:Configure({
 			Ids = { "A" },
-			Pay = PAY,
+			GetPay = function()
+				return PAY
+			end,
 			GetPeople = function()
 				return people
 			end,

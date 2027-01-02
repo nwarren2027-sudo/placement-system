@@ -38,7 +38,8 @@ export type Config = {
 	SaleShare: number,
 	IsAtHeadquarters: (player: Player, id: string) -> boolean,
 	IsAtStash: (player: Player) -> boolean,
-	IsLook: (emblem: string, color: string) -> boolean,
+	-- Whether a gang may use it. No gang is given for one that is about to start.
+	IsLook: (emblem: string, color: string, gang: Gang?) -> boolean,
 	-- Whether everyone may see the text. Nil when that can't be found out.
 	IsNameFineAsync: (player: Player, name: string) -> boolean?,
 	Notify: (player: Player, message: string) -> (),
@@ -194,13 +195,12 @@ local function changeAsync(
 end
 
 -- For other systems: changes a saved gang with a function of GangRules. Returns the gang as it
--- is then, or nil and why not.
+-- is then, or nil and why not. The last value is false when it may have been saved or not.
 function Module:ChangeAsync(
 	gangId: string,
 	change: (gang: Gang) -> (Gang?, string?)
-): (Gang?, string?)
-	local changed, problem = changeAsync(gangId, change)
-	return changed, problem
+): (Gang?, string?, boolean)
+	return changeAsync(gangId, change)
 end
 
 -- Gives a gang money from the game itself. Returns whether it arrived.
@@ -590,7 +590,7 @@ const ACTIONS = {
 		if
 			typeof(emblem) ~= "string"
 			or typeof(color) ~= "string"
-			or not getConfig().IsLook(emblem, color)
+			or not getConfig().IsLook(emblem, color, Module:GetGang(player))
 		then
 			return nil
 		end

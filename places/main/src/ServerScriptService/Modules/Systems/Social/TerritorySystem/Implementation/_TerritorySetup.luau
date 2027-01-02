@@ -9,6 +9,9 @@ const CombatServerService = require(
 const GangCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Social/GangSystem/Implementation/GangCatalog"
 )
+const GangProgress = require(
+	"@game/ServerScriptService/Modules/Systems/Social/GangSystem/SystemPackage/GangProgress"
+)
 const GangRules =
 	require("@game/ServerScriptService/Modules/Systems/Social/GangSystem/SystemPackage/GangRules")
 const GangServerService = require(
@@ -97,14 +100,14 @@ local function getGangIds(): { string }
 	return ids
 end
 
-local function findName(gangId: string): string
+local function findGang(gangId: string): GangRules.Gang?
 	for _, player in Players:GetPlayers() do
 		local gang = GangServerService:GetGang(player)
 		if gang and gang.Id == gangId then
-			return gang.Name
+			return gang
 		end
 	end
-	return ""
+	return nil
 end
 
 local function show(id: string, state: TerritoryServerService.State)
@@ -121,10 +124,8 @@ local function show(id: string, state: TerritoryServerService.State)
 	entry:SetAttribute("Emblem", emblem)
 	entry:SetAttribute("HolderId", if holder then holder.GangId else "")
 	if entry:GetAttribute("ChallengerId") ~= (contest.GangId or "") then
-		entry:SetAttribute(
-			"ChallengerName",
-			if contest.GangId then findName(contest.GangId) else ""
-		)
+		local challenger = contest.GangId and findGang(contest.GangId)
+		entry:SetAttribute("ChallengerName", if challenger then challenger.Name else "")
 		entry:SetAttribute("ChallengerId", contest.GangId or "")
 	end
 	entry:SetAttribute("Progress", math.round(contest.Progress * 100) / 100)
@@ -155,7 +156,10 @@ function Module:Init()
 	folder.Parent = ReplicatedStorage
 	TerritoryServerService:Configure({
 		Ids = ids,
-		Pay = TerritoryCatalog.Pay,
+		GetPay = function(gangId)
+			local gang = findGang(gangId)
+			return TerritoryCatalog.getPay(if gang then GangProgress.getLevel(gang) else 1)
+		end,
 		GetPeople = getPeople,
 		GetGang = function(player)
 			local gang = GangServerService:GetGang(player)
