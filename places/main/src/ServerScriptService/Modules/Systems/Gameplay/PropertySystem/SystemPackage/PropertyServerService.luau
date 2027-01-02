@@ -12,8 +12,20 @@ const PropertyNetwork = require("./PropertyNetwork")
 const RateLimiter = require("@game/ServerScriptService/Modules/Utilities/RateLimiter")
 const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 
--- One saved home. Keys maps the user ids of those with a key to their names.
-export type Deed = { AcquiredAt: number, IsOpen: boolean?, Keys: { [string]: string }? }
+-- One piece of furniture, from the middle of its home. Turn is in degrees.
+export type Piece = { Kind: string, X: number, Y: number, Z: number, Turn: number }
+--[[
+	One saved home. Keys maps the user ids of those with a key to their names. What is
+	after it belongs to DecorServerService.
+]]
+export type Deed = {
+	AcquiredAt: number,
+	IsOpen: boolean?,
+	Keys: { [string]: string }?,
+	Furniture: { [string]: Piece }?,
+	Styles: { [string]: string }?,
+	Upgrades: { [string]: number }?,
+}
 export type Owned = { [string]: Deed? }
 export type Property = { Name: string, Price: number, [string]: any }
 export type Host = { UserId: number, Name: string, CanEnter: boolean }
@@ -32,15 +44,24 @@ export type Config = {
 	-- Pays the player for a home they sell. Returns false when it can't.
 	Refund: (player: Player, property: Property, amount: number) -> boolean,
 	-- Builds the inside of a home, and returns it with where people come in.
-	CreateHome: (propertyId: string, door: Vector3) -> (Model?, CFrame?),
+	CreateHome: (
+		owner: Player,
+		propertyId: string,
+		deed: Deed,
+		door: Vector3
+	) -> (Model?, CFrame?),
 	RemoveHome: (model: Model) -> (),
 	-- Takes the player there. Yields until they have arrived.
 	MoveAsync: (player: Player, frame: CFrame) -> (),
 	Notify: (player: Player, message: string) -> (),
+	-- Called when the player goes into a home, and with nil when they are out of it.
+	OnStayChanged: (player: Player, home: Home?) -> (),
+	-- Called with the deed of a home the player has just sold.
+	OnSold: (player: Player, deed: Deed) -> (),
 	-- Called after any of the player's deeds changes.
 	OnChanged: (player: Player) -> (),
 }
-type Home = { Owner: Player, Id: string, Model: Model, Entrance: CFrame }
+export type Home = { Owner: Player, Id: string, Model: Model, Entrance: CFrame }
 type Stay = { Home: Home, ReturnTo: CFrame }
 
 const VISIT_DISTANCE = 16
@@ -88,10 +109,16 @@ end
 -- Sends the player their homes. Call it once their save has loaded.
 function Module:Refresh(player: Player)
 	residents[player.UserId] = player
-	PropertyNetwork.Changed:FireClient(player, getConfig().GetOwned(player) or {})
+	local deeds = {}
+	for id, deed in (getConfig().GetOwned(player) or {}) :: { [string]: Deed } do
+		-- Without the furniture, which is long and already there to see.
+		deeds[id] = { AcquiredAt = deed.AcquiredAt, IsOpen = deed.IsOpen, Keys = deed.Keys }
+	end
+	PropertyNetwork.Changed:FireClient(player, deeds)
 end
 
-local function commit(player: Player)
+-- Saves a change to one of the player's deeds.
+function Module:Commit(player: Player)
 	getConfig().OnChanged(player)
 	Module:Refresh(player)
 end
@@ -165,13 +192,27 @@ local function findHome(owner: Player, propertyId: string): Home?
 	return nil
 end
 
+local function setStay(player: Player, stay: Stay?)
+	guests[player] = stay
+	getConfig().OnStayChanged(player, stay and stay.Home)
+end
+
+-- The home the player is in and its deed, if it is their own.
+function Module:GetOwnHome(player: Player): (Home?, Deed?)
+	local stay = guests[player]
+	if not stay or stay.Home.Owner ~= player then
+		return nil, nil
+	end
+	return stay.Home, getDeed(player, stay.Home.Id)
+end
+
 -- The home goes only once its last guest has left it, or the floor would drop from under them.
 function Module:Leave(player: Player)
 	local stay = guests[player]
 	if not stay then
 		return
 	end
-	guests[player] = nil
+	setStay(player, nil)
 	task.spawn(function()
 		moveAsync(player, stay.ReturnTo)
 		removeIfEmpty(stay.Home)
@@ -207,7 +248,8 @@ function Module:Enter(player: Player, propertyId: string, ownerId: number): (boo
 	end
 	local home = findHome(owner, propertyId)
 	if not home then
-		local model, entrance = settings.CreateHome(propertyId, visit.Position)
+		local deed = getDeed(owner, propertyId) :: Deed
+		local model, entrance = settings.CreateHome(owner, propertyId, deed, visit.Position)
 		if not model or not entrance then
 			return false, "This home isn't ready yet."
 		end
@@ -216,7 +258,7 @@ function Module:Enter(player: Player, propertyId: string, ownerId: number): (boo
 		home = newHome
 	end
 	const HOME = home :: Home
-	guests[player] = { Home = HOME, ReturnTo = (player.Character :: Model):GetPivot() }
+	setStay(player, { Home = HOME, ReturnTo = (player.Character :: Model):GetPivot() })
 	task.spawn(moveAsync, player, HOME.Entrance)
 	return true, nil
 end
@@ -239,7 +281,7 @@ function Module:Buy(player: Player, propertyId: string): (boolean, string?)
 	if not wasBought then
 		return false, problem
 	end
-	commit(player)
+	Module:Commit(player)
 	return true, `Welcome home! {property.Name} is yours.`
 end
 
@@ -251,7 +293,8 @@ function Module:Sell(player: Player, propertyId: string): (boolean, string?)
 	if not property or not isAtDoor(player, propertyId) then
 		return false, TOO_FAR
 	end
-	if not owned or not owned[propertyId] then
+	local deed = owned and owned[propertyId]
+	if not owned or not deed then
 		return false, nil
 	end
 	local amount = math.round(property.Price * settings.SaleShare)
@@ -259,8 +302,9 @@ function Module:Sell(player: Player, propertyId: string): (boolean, string?)
 		return false, "You can't carry that much cash. Put some in the bank first."
 	end
 	owned[propertyId] = nil
+	settings.OnSold(player, deed)
 	sendOut(player, propertyId)
-	commit(player)
+	Module:Commit(player)
 	return true, `You sold {property.Name}.`
 end
 
@@ -272,7 +316,7 @@ function Module:SetOpen(player: Player, propertyId: string, isOpen: boolean): (b
 	end
 	deed.IsOpen = if isOpen then true else nil
 	sendOut(player, propertyId)
-	commit(player)
+	Module:Commit(player)
 	return true, if isOpen then "Unlocked. Anyone can visit." else "Locked. Only keys open it."
 end
 
@@ -293,7 +337,7 @@ function Module:GiveKey(player: Player, propertyId: string, guestId: number): (b
 	end
 	keys[tostring(guestId)] = guest.Name
 	deed.Keys = keys
-	commit(player)
+	Module:Commit(player)
 	settings.Notify(guest, `{player.DisplayName} gave you a key to {property.Name}.`)
 	return true, `{guest.DisplayName} has a key now.`
 end
@@ -308,7 +352,7 @@ function Module:TakeKey(player: Player, propertyId: string, guestId: number): (b
 	end
 	keys[tostring(guestId)] = nil
 	sendOut(player, propertyId)
-	commit(player)
+	Module:Commit(player)
 	return true, `{name}'s key no longer works.`
 end
 
@@ -343,8 +387,8 @@ end
 -- The player is no longer where they were: they died, or left the game.
 function Module:Forget(player: Player)
 	local stay = guests[player]
-	guests[player] = nil
 	if stay then
+		setStay(player, nil)
 		removeIfEmpty(stay.Home)
 	end
 end

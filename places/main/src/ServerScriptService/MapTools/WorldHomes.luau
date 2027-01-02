@@ -6,14 +6,19 @@
 	them. It can also run by itself on a finished map.
 ]]
 
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const ServerStorage = game:GetService("ServerStorage")
 
+const DecorCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/PropertySystem/Implementation/DecorCatalog"
+)
 const PropertyCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/PropertySystem/Implementation/PropertyCatalog"
 )
 const WorldArchitecture = require("./WorldArchitecture")
 const WorldInteriors = require("./WorldInteriors")
 const WorldPrisonHalls = require("./WorldPrisonHalls")
+const WorldProps = require("./WorldProps")
 const WorldRooms = require("./WorldRooms")
 
 type Room = WorldRooms.Room
@@ -229,8 +234,79 @@ local function buildShell(room: Room, color: Color3)
 	end
 end
 
--- Builds the inside of every kind of home, in place of the last ones.
+local function markFurniture(model: Model, kind: string)
+	local item = DecorCatalog.Items[kind] :: DecorCatalog.Item
+	model:SetAttribute("Furniture", kind)
+	model:SetAttribute("Mount", item.Mount)
+	if kind == "Dresser" then
+		model:SetAttribute("Interaction", "Storage")
+	end
+end
+
+-- The furniture that players can put in their homes, where both sides can copy it.
+local function buildFurniture()
+	local old = ReplicatedStorage:FindFirstChild("Furniture")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Furniture"
+	for kind, item in DecorCatalog.Items :: { [string]: DecorCatalog.Item } do
+		local model = WorldProps.place(item.Model, CFrame.identity, folder)
+		model.Name = kind
+		markFurniture(model, kind)
+	end
+	folder.Parent = ReplicatedStorage
+end
+
+-- Marks what players can change, for PropertySystem.
+local function markParts(model: Model)
+	local kinds = {} :: { [string]: string? }
+	for kind, item in DecorCatalog.Items :: { [string]: DecorCatalog.Item } do
+		kinds[item.Model] = kind
+	end
+	local floors, zones = {}, {} :: { BasePart }
+	for _, item in model:GetChildren() do
+		local kind = kinds[item.Name]
+		if item:IsA("Model") and kind then
+			markFurniture(item, kind)
+		elseif item.Name == "Wall" then
+			item:SetAttribute("Surface", "Wall")
+		elseif item.Name == "PanelLamp" or item.Name == "GlowStrip" then
+			item:SetAttribute("Surface", "Light")
+		elseif item.Name == "ZoneFloor" and item:IsA("BasePart") then
+			item:SetAttribute("Surface", "Floor")
+			table.insert(floors, item)
+		elseif item.Name == "RoomZone" and item:IsA("BasePart") then
+			table.insert(zones, item)
+		end
+	end
+	for index, zone in zones do
+		local best, bestArea = nil :: BasePart?, math.huge
+		for _, floor in floors do
+			local offset = floor.CFrame:PointToObjectSpace(zone.Position)
+			local area = floor.Size.X * floor.Size.Z
+			local isOver = math.abs(offset.X) < floor.Size.X / 2
+				and math.abs(offset.Z) < floor.Size.Z / 2
+			if isOver and area < bestArea then
+				best, bestArea = floor, area
+			end
+		end
+		if best then
+			local name = `{zone:GetAttribute("Room")}{index}`
+			zone:SetAttribute("Floor", name)
+			best:SetAttribute("Floor", name)
+			if bestArea > zone.Size.X * zone.Size.Z * 1.1 then
+				-- It runs on under the other rooms, whose floors would flicker with it.
+				best.Position -= Vector3.yAxis * 0.02
+			end
+		end
+	end
+end
+
+-- Builds the furniture and the inside of every kind of home, in place of the last ones.
 function Module.build()
+	buildFurniture()
 	local old = ServerStorage:FindFirstChild("HomeInteriors")
 	if old then
 		old:Destroy()
@@ -259,9 +335,7 @@ function Module.build()
 		local entrance = Vector3.new(plan.DoorX, STAND_HEIGHT, -plan.Size.Z / 2 + 4)
 		model:SetAttribute("Entrance", CFrame.lookAlong(entrance, Vector3.zAxis))
 		for _, item in model:GetDescendants() do
-			if item:IsA("Model") and item.Name == "Dresser" then
-				item:SetAttribute("Interaction", "Storage")
-			elseif item.Name == "PanelLamp" then
+			if item.Name == "PanelLamp" then
 				-- The lamps shine straight down, which leaves the walls of a home gray.
 				local glow = Instance.new("PointLight")
 				glow.Color = rgb(255, 226, 190)
@@ -271,6 +345,7 @@ function Module.build()
 				(item:FindFirstChildOfClass("SurfaceLight") :: SurfaceLight).Brightness = 0.4
 			end
 		end
+		markParts(model)
 		model.Parent = folder
 	end
 	folder.Parent = ServerStorage

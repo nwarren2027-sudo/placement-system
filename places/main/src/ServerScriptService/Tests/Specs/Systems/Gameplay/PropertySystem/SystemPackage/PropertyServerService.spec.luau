@@ -103,6 +103,8 @@ describe("PropertyServerService", function()
 				player.Character:PivotTo(frame)
 			end,
 			Notify = function() end,
+			OnStayChanged = function() end,
+			OnSold = function() end,
 			OnChanged = function() end,
 		})
 	end)

@@ -9,6 +9,8 @@ const CurrencyServerService = require(
 const DataServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
 )
+const DecorCatalog = require("./DecorCatalog")
+const DecorServerService = require("../SystemPackage/DecorServerService")
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
@@ -25,7 +27,12 @@ local Module = {}
 
 local levels = {} :: { [number]: Model? }
 
-local function createHome(propertyId: string, door: Vector3): (Model?, CFrame?)
+local function createHome(
+	owner: Player,
+	propertyId: string,
+	deed: PropertyServerService.Deed,
+	door: Vector3
+): (Model?, CFrame?)
 	local property = PropertyCatalog.Properties[propertyId]
 	local interiors = ServerStorage:FindFirstChild("HomeInteriors")
 	local source = property and interiors and interiors:FindFirstChild(property.Kind)
@@ -42,6 +49,9 @@ local function createHome(propertyId: string, door: Vector3): (Model?, CFrame?)
 	local frame = CFrame.new(door.X, HOME_HEIGHT + level * HOME_SPACING, door.Z)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:PivotTo(frame)
+	model:SetAttribute("HomeOwner", owner.UserId)
+	model:SetAttribute("Property", propertyId)
+	DecorServerService:Furnish(model, deed)
 	model.Parent = workspace
 	-- The originals have no tag, or they would get prompts of their own.
 	for _, item in model:GetDescendants() do
@@ -86,11 +96,23 @@ end
 -- The inventory reads this, on both sides.
 local function updateStorage(player: Player)
 	local slots = 0
-	for propertyId in getOwned(player) or {} do
+	for propertyId, deed in getOwned(player) or {} do
 		local property = PropertyCatalog.Properties[propertyId]
 		slots += if property then PropertyCatalog.Storage[property.Kind] else 0
+		slots += (deed.Upgrades and deed.Upgrades.Storage or 0) * DecorCatalog.StorageStep
 	end
 	player:SetAttribute("ExtraStorage", slots)
+end
+
+local function onStayChanged(player: Player, home: PropertyServerService.Home?)
+	DecorServerService:Refresh(player)
+	local deed = home and home.Owner ~= player and getOwned(home.Owner)[home.Id]
+	if home and deed and deed.Upgrades and deed.Upgrades.Alarm then
+		InteractionServerService:Notify(
+			home.Owner,
+			`🔔 {player.DisplayName} came into {(PropertyCatalog.Properties[home.Id] :: any).Name}.`
+		)
+	end
 end
 
 function Module:Init()
@@ -116,6 +138,10 @@ function Module:Init()
 		MoveAsync = moveAsync,
 		Notify = function(player, message)
 			InteractionServerService:Notify(player, message)
+		end,
+		OnStayChanged = onStayChanged,
+		OnSold = function(player, deed)
+			DecorServerService:Pack(player, deed)
 		end,
 		OnChanged = function(player)
 			updateStorage(player)

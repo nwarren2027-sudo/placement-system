@@ -38,8 +38,17 @@ export type Profile = {
 				IsOpen: boolean?,
 				-- The user ids of those with a key, and their names.
 				Keys: { [string]: string }?,
+				-- Missing means as it came. Ids are from DecorCatalog, and places are
+				-- from the middle of the home. Turn is in degrees.
+				Furniture: {
+					[string]: { Kind: string, X: number, Y: number, Z: number, Turn: number },
+				}?,
+				Styles: { [string]: string }?,
+				Upgrades: { [string]: number }?,
 			},
 		},
+		-- How many of each piece of furniture is put away.
+		Furniture: { [string]: number },
 	},
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },
@@ -56,7 +65,7 @@ Module.Template = {
 	Currency = { Cash = 250, Bank = 1000, History = {} },
 	Inventory = { Items = {}, Equipped = {}, Storage = {} },
 	Vehicles = { Owned = {} },
-	Properties = { Owned = {} },
+	Properties = { Owned = {}, Furniture = {} },
 	Cosmetics = { Owned = {}, Equipped = {} },
 	Progression = { Level = 1, Experience = 0 },
 	Gang = { Id = "", Rank = "" },
