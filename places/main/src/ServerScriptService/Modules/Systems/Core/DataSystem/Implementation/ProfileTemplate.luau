@@ -50,7 +50,12 @@ export type Profile = {
 		-- How many of each piece of furniture is put away.
 		Furniture: { [string]: number },
 	},
-	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
+	-- Ids are from CosmeticCatalog, by slot. Outfits are saved looks by number, as text.
+	Cosmetics: {
+		Owned: { [string]: boolean },
+		Equipped: { [string]: string },
+		Outfits: { [string]: { [string]: string } }?,
+	},
 	Progression: { Level: number, Experience: number },
 	-- Transfer is what is on its way to the gang, or from it when below zero.
 	Gang: {

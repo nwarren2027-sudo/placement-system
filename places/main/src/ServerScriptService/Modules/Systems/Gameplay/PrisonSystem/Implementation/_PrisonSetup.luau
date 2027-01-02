@@ -3,6 +3,9 @@
 const CollectionService = game:GetService("CollectionService")
 const Players = game:GetService("Players")
 
+const CosmeticServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/CosmeticSystem/SystemPackage/CosmeticServerService"
+)
 const CustodyServerService = require("../SystemPackage/CustodyServerService")
 const DataServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
@@ -85,6 +88,7 @@ local function onReleased(player: Player)
 		notify(player, "🌴 You're free, and you have your belongings back. Stay out of trouble!")
 		if character then
 			Uniform.removeAsync(character)
+			CosmeticServerService:Refresh(player)
 		end
 	end)
 end
