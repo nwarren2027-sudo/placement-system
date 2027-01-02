@@ -37,8 +37,8 @@ const BUILDINGS = {
 	["Solmare Bay Medical Center"] = { "Hospital", "Service" },
 	["Bayline Motors"] = { "Bayline Motors", "Shop" },
 } :: { [string]: { string }? }
--- ATMs closer together than this share one marker.
-const ATM_SPACING = 60
+-- ATMs or garages closer together than this share one marker.
+const REPEAT_SPACING = 60
 
 local Module = {}
 
@@ -131,8 +131,8 @@ function Module.getSourceAsync(root: Instance): string
 	local places = {}
 	local placed = {} :: { [string]: { Vector3 }? }
 	local function addPlace(label: string, kind: string, position: Vector3)
-		-- A name in several spots is one building with several counters, except for ATMs.
-		local spacing = if kind == "ATM" then ATM_SPACING else 300
+		-- A name in several spots is one building with several counters, except for these.
+		local spacing = if kind == "ATM" or kind == "Garage" then REPEAT_SPACING else 300
 		local others: { Vector3 } = placed[label] or {}
 		placed[label] = others
 		for _, other in others do
@@ -166,6 +166,8 @@ function Module.getSourceAsync(root: Instance): string
 			addPlace(entry[1], entry[2], item:GetPivot().Position)
 		elseif kind == "ATM" then
 			addPlace("ATM", "ATM", (item :: Model):GetPivot().Position)
+		elseif kind == "Garage" then
+			addPlace("Garage", "Garage", (item :: Model):GetPivot().Position)
 		elseif kind == "Register" then
 			local building = item:FindFirstAncestorWhichIsA("Model")
 			while building and not ShopCatalog.Shops[building.Name] do

@@ -31,16 +31,26 @@ const ICONS = {
 	ATM = "💳",
 	Bank = "🏦",
 	Food = "🍔",
+	Garage = "🅿",
 	Service = "🏢",
 	Shop = "🛍",
 	Sight = "⭐",
 } :: { [string]: string? }
 -- Every kind shows up close. Only some are worth seeing from far away.
-const KIND_SPANS =
-	{ ATM = 2000, Food = 2600, Shop = 2600, Sight = 9000, Bank = 5200, Service = 9000 } :: {
-		[string]: number?,
-	}
+const KIND_SPANS = {
+	ATM = 2000,
+	Garage = 2600,
+	Food = 2600,
+	Shop = 2600,
+	Sight = 9000,
+	Bank = 5200,
+	Service = 9000,
+} :: {
+	[string]: number?,
+}
 const NAME_SPAN = 1300
+-- There are many of these, all alike, so the list shows the nearest one and the map no names.
+const REPEATED_KINDS = { ATM = true, Garage = true } :: { [string]: boolean? }
 
 local Module = {}
 
@@ -84,7 +94,7 @@ local function addLabels(map: MapView.MapView)
 		local position = Vector2.new(place.X, place.Z)
 		local span = KIND_SPANS[place.Kind]
 		map:SetMarker(createIcon(ICONS[place.Kind] or "•", 16, 2), position, { MaxSpan = span })
-		if place.Kind ~= "ATM" then
+		if not REPEATED_KINDS[place.Kind] then
 			local name = createIcon(place.Name, 13, 2)
 			-- Hangs below its icon.
 			name.AnchorPoint = Vector2.new(0.5, -0.5)
@@ -264,17 +274,20 @@ local function buildAsync()
 		end
 		local position = getPlace() or Vector2.zero
 		local rows = {} :: { { Place: any, Distance: number } }
-		local nearestAtm = nil :: { Place: any, Distance: number }?
+		local nearest = {} :: { [string]: { Place: any, Distance: number }? }
 		for _, place in data.Places do
 			local distance = (Vector2.new(place.X, place.Z) - position).Magnitude
 			local row = { Place = place, Distance = distance }
-			if place.Kind ~= "ATM" then
+			local best = nearest[place.Kind]
+			if not REPEATED_KINDS[place.Kind] then
 				table.insert(rows, row)
-			elseif not nearestAtm or distance < nearestAtm.Distance then
-				nearestAtm = row
+			elseif not best or distance < best.Distance then
+				nearest[place.Kind] = row
 			end
 		end
-		table.insert(rows, nearestAtm :: any)
+		for _, row in nearest :: { [string]: any } do
+			table.insert(rows, row)
+		end
 		table.sort(rows, function(first, second)
 			return first.Distance < second.Distance
 		end)

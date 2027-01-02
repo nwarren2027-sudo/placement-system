@@ -159,23 +159,32 @@ function Module:Spawn(id: string, frame: CFrame): Model?
 	return model
 end
 
---[[
-	Seats the player at the wheel, or in the next free seat. Returns whether there was
-	room.
-]]
-function Module:Enter(player: Player, model: Model): boolean
+local function sit(player: Player, model: Model, firstSeat: number): boolean
 	local vehicle = vehicles[model]
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not vehicle or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then
 		return false
 	end
-	for _, seat in vehicle.Seats do
-		if not seat.Occupant then
-			seat:Sit(humanoid)
+	for index = firstSeat, #vehicle.Seats do
+		if not vehicle.Seats[index].Occupant then
+			vehicle.Seats[index]:Sit(humanoid)
 			return true
 		end
 	end
 	return false
+end
+
+--[[
+	Seats the player at the wheel, or in the next free seat. Returns whether there was
+	room.
+]]
+function Module:Enter(player: Player, model: Model): boolean
+	return sit(player, model, 1)
+end
+
+-- Seats the player in a free seat other than the driver's.
+function Module:EnterAsPassenger(player: Player, model: Model): boolean
+	return sit(player, model, 2)
 end
 
 function Module:IsOccupied(model: Model): boolean
@@ -206,6 +215,28 @@ function Module:Park(model: Model, frame: CFrame)
 	chassis.AssemblyAngularVelocity = Vector3.zero
 	chassis.Anchored = true
 	model:PivotTo(frame)
+end
+
+-- Lets everyone out beside the car, and takes it away.
+function Module:Remove(model: Model)
+	local vehicle = vehicles[model]
+	if not vehicle then
+		return
+	end
+	local riders = {} :: { { Character: Model, Seat: Seat } }
+	for _, seat in vehicle.Seats do
+		if seat.Occupant then
+			seat.Occupant.Sit = false
+			table.insert(riders, { Character = seat.Occupant.Parent :: Model, Seat = seat })
+		end
+	end
+	model:Destroy()
+	for _, rider in riders do
+		if rider.Character.Parent then
+			rider.Character:ScaleTo(1)
+			placeBeside(vehicle, rider.Seat, rider.Character)
+		end
+	end
 end
 
 -- Brakes cars that nobody drives, and fixes them in place once they stop.

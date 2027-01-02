@@ -1,6 +1,7 @@
 --!strict
 
 const CollectionService = game:GetService("CollectionService")
+const ReplicatedStorage = game:GetService("ReplicatedStorage")
 const ServerScriptService = game:GetService("ServerScriptService")
 
 const InteractionServerService = require(
@@ -9,8 +10,8 @@ const InteractionServerService = require(
 const VehicleCatalog = require("./VehicleCatalog")
 const VehicleServerService = require("../SystemPackage/VehicleServerService")
 
--- shortcut: four cars anyone can take, on the street beside the spawn plaza, until players
--- own their own in Build 24.
+-- shortcut: four cars anyone can take, on the street beside the spawn plaza, until jobs
+-- let players earn their own in Build 29.
 const SHARED_CARS = {
 	{ Id = "Sports", X = -1178, Z = -1189 },
 	{ Id = "Sedan", X = -1204, Z = -1193 },
@@ -33,6 +34,21 @@ local function getModel(name: string): Model?
 	local mapTools = ServerScriptService:FindFirstChild("MapTools")
 	local props = mapTools and mapTools:FindFirstChild("Props")
 	return props and props:FindFirstChild(name) :: Model?
+end
+
+-- Copies of every car for screens to show, since clients can't see the originals.
+local function sharePreviews()
+	local folder = Instance.new("Folder")
+	folder.Name = "VehiclePreviews"
+	for id, vehicle in VehicleCatalog.Vehicles do
+		local template = getModel(vehicle.Model)
+		if template then
+			local preview = template:Clone()
+			preview.Name = id
+			preview.Parent = folder
+		end
+	end
+	folder.Parent = ReplicatedStorage
 end
 
 local function findGround(x: number, z: number): CFrame
@@ -88,6 +104,7 @@ function Module:Init()
 end
 
 function Module:Start()
+	sharePreviews()
 	for _, car in SHARED_CARS do
 		task.spawn(shareCarAsync, car.Id, findGround(car.X, car.Z))
 	end
