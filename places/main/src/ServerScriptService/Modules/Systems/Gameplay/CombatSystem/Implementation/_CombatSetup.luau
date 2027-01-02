@@ -16,6 +16,9 @@ const InventoryServerService = require(
 )
 const JobProps =
 	require("@game/ServerScriptService/Modules/Systems/Gameplay/JobSystem/Implementation/JobProps")
+const RobberyServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/RobberySystem/SystemPackage/RobberyServerService"
+)
 
 const TARGET_TAG = "CombatTarget"
 const REST_SECONDS = 5
@@ -108,6 +111,9 @@ function Module:Init()
 		IsSafe = CombatCatalog.isSafe,
 		IsPeaceful = function(player)
 			local data = DataServerService:GetData(player)
+			if data and RobberyServerService:IsRobbing(player) then
+				return false
+			end
 			-- Nobody can be hurt before their save has loaded.
 			return not data or (data.Settings :: { [string]: string }).Fights == "Off"
 		end,

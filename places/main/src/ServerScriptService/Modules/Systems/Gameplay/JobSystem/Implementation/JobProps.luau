@@ -16,6 +16,7 @@ const CARRIED_NAME = "CarriedWork"
 const CARRIED = {
 	Crate = { Model = "CargoCrate", Scale = 0.65 },
 	Groceries = { Model = "BoxOpenB", Scale = 0.65 },
+	Loot = { Model = "TrashBagB", Scale = 0.7 },
 	Mail = { Model = "BoxFlat", Scale = 0.7 },
 	Meal = { Model = "BoxFlat", Scale = 0.8 },
 	Parcel = { Model = "BoxSmall", Scale = 0.8 },

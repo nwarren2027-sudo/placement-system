@@ -7,7 +7,13 @@ const GoodsView = require("./GoodsView")
 const ItemCatalog = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InventorySystem/Implementation/ItemCatalog"
 )
+const NoticeClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/NoticeClientService"
+)
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
+const RobberyClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/RobberySystem/SystemPackage/RobberyClientService"
+)
 const ShopClientService = require("../SystemPackage/ShopClientService")
 const ShopTypes = require("../SystemPackage/ShopTypes")
 const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatMoney")
@@ -22,7 +28,7 @@ local function buildAsync()
 	local left = Enum.TextXAlignment.Left
 	local title = Panel.createLabel({
 		Position = UDim2.fromOffset(16, 6),
-		Size = UDim2.fromOffset(360, 26),
+		Size = UDim2.fromOffset(302, 26),
 		TextSize = 20,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -31,7 +37,7 @@ local function buildAsync()
 	}, root)
 	local sellerLabel = Panel.createLabel({
 		Position = UDim2.fromOffset(16, 31),
-		Size = UDim2.fromOffset(360, 20),
+		Size = UDim2.fromOffset(302, 20),
 		TextSize = 15,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -40,10 +46,23 @@ local function buildAsync()
 	}, root)
 	local balanceLabel = Panel.createLabel({
 		RichText = true,
-		Position = UDim2.fromOffset(376, 6),
-		Size = UDim2.fromOffset(216, 46),
+		Position = UDim2.fromOffset(426, 6),
+		Size = UDim2.fromOffset(166, 46),
 		TextXAlignment = Enum.TextXAlignment.Right,
 	}, root)
+	local robButton = Panel.createButton("🎭 Rob", UDim2.fromOffset(96, 44), root)
+	robButton.Position = UDim2.fromOffset(326, 8)
+	robButton.BackgroundColor3 = Panel.TileColor
+	robButton.Activated:Connect(function()
+		if robButton.Text ~= "Sure?" then
+			NoticeClientService:Show(
+				"🎭 Everyone hears the alarm, and others can fight you until you get away."
+			)
+		end
+		Panel.confirm(robButton, "Sure?", function()
+			RobberyClientService:Begin()
+		end)
+	end)
 	local offer = nil :: ShopTypes.Offer?
 	local category = ""
 	local render: () -> ()

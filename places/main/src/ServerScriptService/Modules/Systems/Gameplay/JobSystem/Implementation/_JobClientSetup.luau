@@ -328,9 +328,13 @@ local function buildTracker()
 				math.floor(left % 60)
 			)}`
 			else ""
+		const limit = if view.LimitUntil then math.max(view.LimitUntil - now, 0) else 0
+		const limitText = if view.LimitUntil
+			then `   ⏱ {math.floor(limit / 60)}:{string.format("%02d", math.floor(limit % 60))}`
+			else ""
 		title.Text = `{job.Icon} {job.Name}`
 		const reward = if view.Pay > 0 then formatMoney(view.Pay) else job.PayText or ""
-		pay.Text = Panel.tint(reward, Panel.MoneyColor) .. tip
+		pay.Text = Panel.tint(reward, Panel.MoneyColor) .. tip .. limitText
 		text.Text = if view.Phase == "Waiting"
 			then "Wait for a bite..."
 			elseif view.Phase == "Bite" then "A bite! Reel it in now!"

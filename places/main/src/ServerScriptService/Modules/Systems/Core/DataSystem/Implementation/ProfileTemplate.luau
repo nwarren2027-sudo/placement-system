@@ -81,6 +81,8 @@ export type Profile = {
 		Period: number,
 		Deals: { [string]: number },
 	},
+	-- In os.time().
+	Crime: { NextRobberyAt: number },
 	Settings: { [string]: string },
 }
 
@@ -98,6 +100,7 @@ Module.Template = {
 	Gang = { Id = "", Rank = "" },
 	Businesses = { Owned = {} },
 	Market = { HeatUntil = 0, NextPickupAt = 0, Period = 0, Deals = {} },
+	Crime = { NextRobberyAt = 0 },
 	Settings = {},
 } :: Profile
 

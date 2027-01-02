@@ -8,6 +8,7 @@ export type View = {
 	Pay: number,
 	Tip: number?,
 	TipUntil: number?,
+	LimitUntil: number?,
 	Index: number,
 	Count: number,
 	Kind: "Use" | "Drive" | "Fish",

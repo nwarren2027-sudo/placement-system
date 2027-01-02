@@ -55,6 +55,12 @@ function Module:Open(player: Player, shopName: string, position: Vector3): boole
 	return true
 end
 
+-- The shop the player opened, while they are still at its checkout.
+function Module:GetOpen(player: Player): { Name: string, Position: Vector3 }?
+	local open = openShops[player]
+	return if open and Reach.isNear(player, open.Position, SHOP_DISTANCE) then open else nil
+end
+
 --[[
 	Handles one request from a client. The shop is the one they opened and the price is
 	the server's. The price they saw only stops the sale when it has changed since.

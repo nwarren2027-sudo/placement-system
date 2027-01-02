@@ -126,6 +126,33 @@ describe("JobServerService", function()
 		expect(getIndex()).toBe(1)
 	end)
 
+	it("ends a run that is past its limit, unpaid, and says so once", function()
+		JobServerService:Start()
+		local endings = 0
+		local function startPlan(limitSeconds: number)
+			JobServerService:StartPlan(player, "Errand", {
+				Steps = { use() },
+				Pay = PAY,
+				LimitSeconds = limitSeconds,
+				Ended = function()
+					endings += 1
+				end,
+			})
+			jest.advanceTimersByTime(600)
+		end
+
+		startPlan(60)
+		local endingsInTime = endings
+		JobServerService:Quit(player)
+		-- The limit is in server time, which a spec can't move, so this one starts out late.
+		startPlan(-1)
+		JobServerService:UseSpot(player)
+
+		expect(endingsInTime).toBe(0)
+		expect(endings).toBe(2)
+		expect(earned).toEqual({})
+	end)
+
 	it("counts timed work once, however often it is started", function()
 		start({ use("Use", nil, 3), use(), use() })
 

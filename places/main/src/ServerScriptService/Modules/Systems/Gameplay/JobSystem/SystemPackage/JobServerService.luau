@@ -40,6 +40,12 @@ export type Plan = {
 	TipSeconds: number?,
 	-- Hands over what the run was for, once. The shift ends without pay if it returns false.
 	Finish: (() -> boolean)?,
+	-- The run is over without pay this long after it starts.
+	LimitSeconds: number?,
+	-- Shown in place of the usual message when a run ends early.
+	LostText: string?,
+	-- Runs when the shift ends, for any reason.
+	Ended: (() -> ())?,
 }
 type Phase = "Working" | "Waiting" | "Bite"
 -- What the player's screen shows. Times are in workspace:GetServerTimeNow().
@@ -48,6 +54,7 @@ export type View = {
 	Pay: number,
 	Tip: number?,
 	TipUntil: number?,
+	LimitUntil: number?,
 	Index: number,
 	Count: number,
 	Kind: "Use" | "Drive" | "Fish",
@@ -138,6 +145,7 @@ local function send(player: Player, shift: State)
 		Pay = plan.Pay,
 		Tip = plan.Tip,
 		TipUntil = if plan.TipSeconds then shift.PlanStart + plan.TipSeconds else nil,
+		LimitUntil = if plan.LimitSeconds then shift.PlanStart + plan.LimitSeconds else nil,
 		Index = shift.Index,
 		Count = #plan.Steps,
 		Kind = step.Kind,
@@ -182,6 +190,9 @@ local function endShift(player: Player)
 		getConfig().TakeVehicle(shift.Vehicle)
 	end
 	JobNetwork.Changed:FireClient(player, nil)
+	if shift.Plan.Ended then
+		shift.Plan.Ended()
+	end
 end
 
 local function finishRun(player: Player, shift: State)
@@ -333,9 +344,13 @@ end
 
 local function check(player: Player, shift: State)
 	const now = workspace:GetServerTimeNow()
-	if not Reach.getPosition(player) then
+	const limit = shift.Plan.LimitSeconds
+	if not Reach.getPosition(player) or (limit and now - shift.PlanStart > limit) then
 		endShift(player)
-		getConfig().Notify(player, "Your shift ended. Visit a job board to start another.")
+		getConfig().Notify(
+			player,
+			shift.Plan.LostText or "Your shift ended. Visit a job board to start another."
+		)
 		return
 	end
 	if now - shift.StepStart > IDLE_SECONDS then

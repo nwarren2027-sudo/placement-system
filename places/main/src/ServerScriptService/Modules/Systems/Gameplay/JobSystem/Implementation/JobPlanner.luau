@@ -38,6 +38,8 @@ const BROKEN_CARS = { "CarSmall", "CarMedium", "Sedan", "CarBlue" }
 const TIP_SPEED, TIP_STOP_SECONDS = 42, 16
 const DOORS, MAILBOXES, LITTER, CRATES, SHELVES, ORDERS, FARES, CATCHES = 4, 7, 7, 5, 5, 3, 3, 5
 const MEALS, STASHES = 3, 3
+-- How far loot is carried, and the time for it: on foot for a while, then faster.
+const GETAWAY_NEAR, GETAWAY_FAR, GETAWAY_SECONDS, GETAWAY_SPEED = 450, 1100, 60, 14
 const CRATE_DISTANCE = 130
 
 local Module = {}
@@ -620,6 +622,48 @@ function Module.createPickupPlan(from: Vector3, onFinished: () -> boolean): JobS
 		}
 	end)
 	return if last then { Steps = steps, Pay = 0, Finish = onFinished } else nil
+end
+
+-- Somewhere to hide loot, and not much time to reach it. onEnded gets whether it was hidden.
+function Module.createGetawayPlan(
+	from: Vector3,
+	loot: number,
+	onEnded: (isDone: boolean) -> ()
+): JobServerService.Plan?
+	const targets = table.clone(JobSites.getSpots("Dumpster"))
+	for _, bench in JobSites.getSpots("Bench") do
+		table.insert(targets, bench)
+	end
+	const spot = take(targets, from, GETAWAY_NEAR, GETAWAY_FAR, {})
+	if not spot then
+		return nil
+	end
+	local isDone = false
+	return {
+		Steps = {
+			{
+				Kind = "Use",
+				Text = "Get away and hide the loot",
+				Place = `Hiding place, {getArea(spot.Position)}`,
+				Position = spot.Position,
+				Action = "Hide the loot",
+				Seconds = 3,
+				Carry = "Loot",
+			},
+		},
+		Pay = loot,
+		LimitSeconds = math.ceil(
+			GETAWAY_SECONDS + (spot.Position - from).Magnitude / GETAWAY_SPEED
+		),
+		LostText = "🎭 You didn't get away with the loot.",
+		Finish = function()
+			isDone = true
+			return true
+		end,
+		Ended = function()
+			onEnded(isDone)
+		end,
+	}
 end
 
 const PLANS = {

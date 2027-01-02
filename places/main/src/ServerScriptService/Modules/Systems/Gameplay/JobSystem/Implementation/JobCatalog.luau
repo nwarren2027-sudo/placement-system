@@ -120,6 +120,14 @@ Module.Jobs = {
 		Order = 12,
 		IsSecret = true,
 	},
+	Getaway = {
+		Name = "Getaway",
+		Icon = "🎭",
+		Description = "Hide the loot from a robbery.",
+		Pay = 0,
+		Order = 13,
+		IsSecret = true,
+	},
 } :: { [string]: Job? }
 
 -- Every job, in the order boards list them.
