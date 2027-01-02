@@ -4,9 +4,10 @@ const Players = game:GetService("Players")
 
 const InventoryNetwork = require("./InventoryNetwork")
 const InventoryRules = require("./InventoryRules")
+const RateLimiter = require("@game/ServerScriptService/Modules/Utilities/RateLimiter")
+const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 
 type Inventory = InventoryRules.Inventory
-type Window = { Start: number, Count: number }
 export type Config = {
 	Limits: InventoryRules.Limits,
 	-- The player's saved inventory, or nil while it can't be changed.
@@ -21,14 +22,12 @@ export type Config = {
 const MAX_AMOUNT = 1000
 const GIVE_DISTANCE = 12
 const STORAGE_DISTANCE = 16
--- A slow connection delivers several honest requests at once, so a burst is fine.
-const MAX_REQUESTS_PER_SECOND = 15
 
 local Module = {}
 
 local config = nil :: Config?
 local openStorages = {} :: { [Player]: Vector3? }
-local requestWindows = {} :: { [Player]: Window? }
+local limiter = RateLimiter.new(15)
 local equipmentListeners = {} :: { (player: Player, equipped: { [string]: string? }) -> () }
 
 local function getConfig(): Config
@@ -41,21 +40,6 @@ end
 -- Every change goes through here. Rejects fractions, NaN, and amounts below one.
 local function isAmount(amount: number): boolean
 	return amount >= 1 and amount <= MAX_AMOUNT and amount % 1 == 0
-end
-
-local function getPosition(player: Player): Vector3?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
-		return root.Position
-	end
-	return nil
-end
-
-local function isNear(player: Player, position: Vector3?, distance: number): boolean
-	local from = getPosition(player)
-	return from ~= nil and position ~= nil and (from - position).Magnitude <= distance
 end
 
 local function commit(player: Player, inventory: Inventory, after: Inventory)
@@ -149,14 +133,14 @@ function Module:OpenStorage(player: Player, position: Vector3)
 end
 
 function Module:Store(player: Player, id: string, amount: number): (boolean, string?)
-	if not isNear(player, openStorages[player], STORAGE_DISTANCE) then
+	if not Reach.isNear(player, openStorages[player], STORAGE_DISTANCE) then
 		return false, "You're too far from your storage."
 	end
 	return change(player, id, amount, -1, 1)
 end
 
 function Module:Take(player: Player, id: string, amount: number): (boolean, string?)
-	if not isNear(player, openStorages[player], STORAGE_DISTANCE) then
+	if not Reach.isNear(player, openStorages[player], STORAGE_DISTANCE) then
 		return false, "You're too far from your storage."
 	end
 	return change(player, id, amount, 1, -1)
@@ -174,7 +158,7 @@ function Module:Transfer(from: Player, to: Player, id: string, amount: number): 
 	if from == to or not fromInventory or not toInventory or not isAmount(amount) then
 		return false, nil
 	end
-	if not isNear(from, getPosition(to), GIVE_DISTANCE) then
+	if not Reach.isNear(from, Reach.getPosition(to), GIVE_DISTANCE) then
 		return false, "They're too far away."
 	end
 	local fromAfter, fromProblem =
@@ -280,22 +264,14 @@ function Module:HandleRequest(
 	amount: unknown,
 	target: unknown
 )
-	local now = os.clock()
-	local window: Window = requestWindows[player] or { Start = now, Count = 0 }
-	requestWindows[player] = window
-	if now - window.Start >= 1 then
-		window.Start = now
-		window.Count = 0
-	end
-	window.Count += 1
-	if window.Count > MAX_REQUESTS_PER_SECOND then
+	if not limiter:Allow(player) then
 		return
 	end
 	if typeof(action) ~= "string" or typeof(id) ~= "string" or typeof(amount) ~= "number" then
 		return
 	end
 	local run = ACTIONS[action]
-	if not run or not getPosition(player) then
+	if not run or not Reach.getPosition(player) then
 		return
 	end
 	local _, message = run(player, id, amount, target)
@@ -310,7 +286,6 @@ function Module:Start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		openStorages[player] = nil
-		requestWindows[player] = nil
 	end)
 end
 

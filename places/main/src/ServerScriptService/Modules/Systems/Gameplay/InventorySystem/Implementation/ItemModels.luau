@@ -29,4 +29,21 @@ function Module.create(id: string): Part
 	return part
 end
 
+-- Shows a picture of the item inside a GUI object.
+function Module.createView(id: string, size: UDim2, parent: Instance)
+	local view = Instance.new("ViewportFrame")
+	view.Size = size
+	view.BackgroundTransparency = 1
+	view.Ambient = Color3.fromRGB(190, 190, 190)
+	local part = Module.create(id)
+	part.Parent = view
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	local distance = part.Size.Magnitude * 1.9
+	camera.CFrame = CFrame.lookAt(Vector3.new(0.8, 0.45, 0.6).Unit * distance, Vector3.zero)
+	camera.Parent = view
+	view.CurrentCamera = camera
+	view.Parent = parent
+end
+
 return Module

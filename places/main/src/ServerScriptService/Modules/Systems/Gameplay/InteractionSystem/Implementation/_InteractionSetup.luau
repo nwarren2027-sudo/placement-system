@@ -4,24 +4,8 @@ const InteractionServerService = require("../SystemPackage/InteractionServerServ
 
 local Module = {}
 
--- shortcut: these only answer, until banking (Build 21), shops and heists give them real work.
+-- shortcut: the vault only refuses, until the bank heist gives it real work.
 function Module:Init()
-	InteractionServerService:Register("ATM", {
-		ActionText = "Use",
-		ObjectText = "ATM",
-		MaxDistance = 8,
-		Use = function()
-			return "This ATM isn't connected to the bank yet."
-		end,
-	})
-	InteractionServerService:Register("Register", {
-		ActionText = "Shop",
-		ObjectText = "Checkout",
-		MaxDistance = 9,
-		Use = function()
-			return "This shop isn't open yet."
-		end,
-	})
 	InteractionServerService:Register("Vault", {
 		ActionText = "Open",
 		ObjectText = "Vault",

@@ -13,12 +13,14 @@ local function createLabelAsync(): TextLabel
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "InteractionNotice"
 	gui.ResetOnSpawn = false
+	-- In front of open screens, since most messages answer a press on one.
+	gui.DisplayOrder = 10
 	local label = Instance.new("TextLabel")
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.fromScale(0.5, 0.12)
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.new(0.5, 0, 1, -8)
 	label.AutomaticSize = Enum.AutomaticSize.XY
 	label.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
-	label.BackgroundTransparency = 0.2
+	label.BackgroundTransparency = 0.05
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextSize = 18
 	label.Font = Enum.Font.GothamMedium

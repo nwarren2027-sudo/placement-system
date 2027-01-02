@@ -10,23 +10,10 @@ const InventoryServerService = require("../SystemPackage/InventoryServerService"
 const ItemCatalog = require("./ItemCatalog")
 const Pickups = require("./Pickups")
 
--- Two players' saves are written separately. Saving both soon after items change hands keeps
--- short the time in which a server crash could keep only one side of it.
-const SAVE_DELAY = 6
-
 local Module = {}
 
-local waitingSaves = {} :: { [Player]: boolean? }
-
 local function saveSoon(player: Player)
-	if waitingSaves[player] then
-		return
-	end
-	waitingSaves[player] = true
-	task.delay(SAVE_DELAY, function()
-		waitingSaves[player] = nil
-		DataServerService:RequestSave(player)
-	end)
+	DataServerService:SaveSoon(player)
 end
 
 function Module:Init()

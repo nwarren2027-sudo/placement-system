@@ -4,7 +4,11 @@
 -- Keep every table either a list or string-keyed: a DataStore drops keys from mixed tables.
 export type Profile = {
 	Version: number,
-	Currency: { Cash: number, Bank: number },
+	Currency: {
+		Cash: number,
+		Bank: number,
+		History: { { Time: number, Text: string, Amount: number } },
+	},
 	Inventory: {
 		Items: { [string]: number },
 		Equipped: { [string]: string },
@@ -22,7 +26,8 @@ local Module = {}
 
 Module.Template = {
 	Version = 1,
-	Currency = { Cash = 0, Bank = 0 },
+	-- Enough for the basics and a week of meals, far short of any car.
+	Currency = { Cash = 250, Bank = 1000, History = {} },
 	Inventory = { Items = {}, Equipped = {}, Storage = {} },
 	Vehicles = { Owned = {} },
 	Properties = { Owned = {} },

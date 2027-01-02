@@ -4,6 +4,7 @@ const CollectionService = game:GetService("CollectionService")
 const Players = game:GetService("Players")
 
 const InteractionNetwork = require("./InteractionNetwork")
+const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
 
 export type Definition = {
 	ActionText: string,
@@ -38,16 +39,6 @@ local function getDefinition(target: Instance): Definition?
 		return nil
 	end
 	return definitions[kind]
-end
-
-local function getPosition(player: Player): Vector3?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
-		return root.Position
-	end
-	return nil
 end
 
 local function addPrompt(target: Instance)
@@ -95,7 +86,7 @@ end
 ]]
 function Module:TryUse(player: Player, target: PVInstance): (boolean, string?)
 	local definition = getDefinition(target)
-	local position = getPosition(player)
+	local position = Reach.getPosition(player)
 	if not definition or not position then
 		return false, nil
 	end

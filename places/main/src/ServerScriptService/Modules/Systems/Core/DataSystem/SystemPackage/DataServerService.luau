@@ -22,12 +22,14 @@ export type Config = {
 
 -- On the player: true while their profile is loaded and changes to it will be saved.
 const LOADED_ATTRIBUTE = "IsDataLoaded"
+const SAVE_SOON_SECONDS = 6
 
 local Module = {}
 
 local config = nil :: Config?
 local store = nil :: any
 local profiles = {} :: { [Player]: any }
+local waitingSaves = {} :: { [Player]: boolean? }
 local loadedListeners = {} :: { (player: Player, data: any) -> () }
 
 local function deepCopy(value: any): any
@@ -160,6 +162,22 @@ function Module:RequestSave(player: Player): boolean
 	end
 	profile:Save()
 	return true
+end
+
+--[[
+	Saves within a few seconds, once however often it is called. Call it for both
+	players after something passes between them: their saves are separate, so a server
+	crash between the two could keep only one side.
+]]
+function Module:SaveSoon(player: Player)
+	if waitingSaves[player] then
+		return
+	end
+	waitingSaves[player] = true
+	task.delay(SAVE_SOON_SECONDS, function()
+		waitingSaves[player] = nil
+		Module:RequestSave(player)
+	end)
 end
 
 --[[
