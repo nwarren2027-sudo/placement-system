@@ -3,31 +3,44 @@
   "properties": {
     "Anchored": true,
     "Neutral": true,
-    "Duration": 0,
-    "Size": { "Vector3": [12, 1, 12] },
+    "Duration": 4,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false,
+    "CastShadow": false,
+    "Transparency": 1,
+    "Size": {
+      "Vector3": [
+        4,
+        1,
+        4
+      ]
+    },
     "CFrame": {
       "CFrame": {
-        "position": [0, 0.5, 0],
+        "position": [
+          -1080,
+          9.6,
+          -1240
+        ],
         "orientation": [
-          [1, 0, 0],
-          [0, 1, 0],
-          [0, 0, 1]
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
         ]
       }
-    },
-    "Color": { "Color3uint8": [163, 162, 165] },
-    "Material": { "Enum": 256 },
-    "TopSurface": { "Enum": 0 },
-    "BottomSurface": { "Enum": 0 }
-  },
-  "children": [
-    {
-      "name": "Decal",
-      "className": "Decal",
-      "properties": {
-        "Texture": "rbxasset://textures/SpawnLocation.png",
-        "Face": { "Enum": 1 }
-      }
     }
-  ]
+  }
 }

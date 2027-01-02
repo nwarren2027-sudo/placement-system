@@ -1,0 +1,215 @@
+--!strict
+
+const CollectionService = game:GetService("CollectionService")
+
+const CurrencyServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Economy/CurrencySystem/SystemPackage/CurrencyServerService"
+)
+const DataServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Core/DataSystem/SystemPackage/DataServerService"
+)
+const DealerCatalog = require("./DealerCatalog")
+const GarageServerService = require("../SystemPackage/GarageServerService")
+const InteractionServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
+)
+const ParkingStalls = require("../SystemPackage/ParkingStalls")
+const TuningCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/TuningSystem/Implementation/TuningCatalog"
+)
+const VehicleCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/VehicleSystem/Implementation/VehicleCatalog"
+)
+const VehicleServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/VehicleSystem/SystemPackage/VehicleServerService"
+)
+
+-- In front of a dealership's doors, from the middle of its forecourt toward the street.
+const DELIVERY_OFFSET = -2
+-- Players walk from a dock's sign, or from the boat dealer's desk, to where a boat appears.
+const DOCK_DISTANCE, DEALER_DOCK_DISTANCE = 260, 450
+const BERTH_TAG = "BoatSpawn"
+-- The sea's surface is at 0.
+const SUNK_Y = -2
+-- A little stern may stick out, or the largest yacht would fit nowhere.
+const OVERHANG = 3
+
+local Module = {}
+
+-- The closest empty berth a boat fits in, with its bow toward open water.
+local function findBerth(near: Vector3, hull: Vector3, reach: number): CFrame?
+	local best, bestDistance = nil :: CFrame?, reach
+	for _, berth in CollectionService:GetTagged(BERTH_TAG) do
+		local frame = berth:GetPivot()
+		local distance = (frame.Position - near).Magnitude
+		local hasRoom = (berth:GetAttribute("MaxBeam") :: number) >= hull.X
+			and (berth:GetAttribute("MaxLength") :: number) + OVERHANG >= hull.Z
+		if not hasRoom or distance >= bestDistance then
+			continue
+		end
+		local middle = frame * CFrame.new(0, hull.Y / 2 + 0.5, 0)
+		if #workspace:GetPartBoundsInBox(middle, hull) == 0 then
+			best, bestDistance = frame, distance
+		end
+	end
+	return best
+end
+
+local function findCarSpot(near: Vector3): CFrame?
+	for _, desk in InteractionServerService:GetTargets("Dealer") do
+		local building = DealerCatalog.getDealer(desk)
+		local forecourt = building and building:FindFirstChild("Forecourt")
+		if desk:GetPivot().Position == near and forecourt and forecourt:IsA("BasePart") then
+			local frame = forecourt.CFrame * CFrame.new(0, forecourt.Size.Y / 2, DELIVERY_OFFSET)
+			return if ParkingStalls.isFree(frame) then frame else nil
+		end
+	end
+	for _, kiosk in InteractionServerService:GetTargets("Garage") do
+		if kiosk:GetPivot().Position == near and kiosk.Parent then
+			return ParkingStalls.find(kiosk.Parent, near)
+		end
+	end
+	for _, shutter in InteractionServerService:GetTargets("GangGarage") do
+		local frame = shutter:GetAttribute("CarSpot")
+		if shutter:GetPivot().Position == near and typeof(frame) == "CFrame" then
+			-- Whoever asks may stand in the first place.
+			for _, distance in { 0, 10 } do
+				local spot = frame * CFrame.new(0, 0, -distance)
+				if ParkingStalls.isFree(spot) then
+					return spot
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Where to put a car or boat for someone at the desk or kiosk at this position.
+local function findSpot(near: Vector3, modelId: string): (CFrame?, string?)
+	local hull = VehicleCatalog.Vehicles[modelId].Hull
+	if not hull then
+		return findCarSpot(near), "There's no free parking space here."
+	end
+	local isAtDealer = false
+	for _, desk in InteractionServerService:GetTargets("Dealer") do
+		isAtDealer = isAtDealer or desk:GetPivot().Position == near
+	end
+	local reach = if isAtDealer then DEALER_DOCK_DISTANCE else DOCK_DISTANCE
+	return findBerth(near, hull, reach), "There's no free berth big enough here."
+end
+
+local function spawnCar(player: Player, car: GarageServerService.Car, frame: CFrame): Model?
+	local look, wheelsFrom = TuningCatalog.getLook(car)
+	local model = VehicleServerService:Spawn(car.Model, frame, look, wheelsFrom)
+	if not model then
+		return nil
+	end
+	local isBoat = VehicleCatalog.Vehicles[car.Model].Hull ~= nil
+	if not isBoat then
+		for name, value in TuningCatalog.getTuning(car) :: { [string]: number } do
+			model:SetAttribute(name, value)
+		end
+	end
+	model:SetAttribute("Interaction", if isBoat then "OwnedBoat" else "OwnedVehicle")
+	model:SetAttribute("ObjectText", `{player.DisplayName}'s {model.Name}`)
+	CollectionService:AddTag(model, "Interactable")
+	return model
+end
+
+function Module:Init()
+	GarageServerService:Configure({
+		GetOwned = function(player)
+			local data = DataServerService:GetData(player)
+			return data and data.Vehicles.Owned
+		end,
+		Purchase = function(player, modelId, price, dealerName, deliver)
+			local name = VehicleCatalog.Vehicles[modelId].Name
+			local wasBought, problem =
+				CurrencyServerService:Purchase(player, price, `{name}, {dealerName}`, deliver)
+			if wasBought then
+				DataServerService:SaveSoon(player)
+			end
+			return wasBought, problem
+		end,
+		GetName = function(modelId)
+			return VehicleCatalog.Vehicles[modelId].Name
+		end,
+		FindSpot = findSpot,
+		GetHome = function(modelId)
+			return if VehicleCatalog.Vehicles[modelId].Hull then "Dock" else "Garage"
+		end,
+		Spawn = spawnCar,
+		Remove = function(model)
+			VehicleServerService:Remove(model)
+		end,
+		IsLost = function(model)
+			return model:GetPivot().Position.Y < SUNK_Y
+		end,
+		Notify = function(player, message)
+			InteractionServerService:Notify(player, message)
+		end,
+	})
+	DataServerService:ObserveLoaded(function(player)
+		GarageServerService:Refresh(player)
+	end)
+	InteractionServerService:Register("Dealer", {
+		ActionText = "See what's for sale",
+		ObjectText = "Sales desk",
+		MaxDistance = 9,
+		Use = function(player, target)
+			local building = DealerCatalog.getDealer(target)
+			local prices = building and DealerCatalog.Dealers[building.Name]
+			if building and prices then
+				GarageServerService:OpenDealer(
+					player,
+					{ Name = building.Name, Prices = prices },
+					target:GetPivot().Position
+				)
+			end
+			return nil
+		end,
+	})
+	InteractionServerService:Register("Garage", {
+		ActionText = "Your cars",
+		ObjectText = "Garage",
+		MaxDistance = 9,
+		Use = function(player, target)
+			GarageServerService:OpenGarage(player, "Garage", target:GetPivot().Position)
+			return nil
+		end,
+	})
+	InteractionServerService:Register("Dock", {
+		ActionText = "Your boats",
+		ObjectText = "Boat dock",
+		MaxDistance = 9,
+		Use = function(player, target)
+			GarageServerService:OpenGarage(player, "Dock", target:GetPivot().Position)
+			return nil
+		end,
+	})
+	local function enter(player: Player, target: Instance): string?
+		local model = target :: Model
+		local role = GarageServerService:GetRole(player, model)
+		if not role then
+			return "It's locked."
+		end
+		local didEnter = if role == "Driver"
+			then VehicleServerService:Enter(player, model)
+			else VehicleServerService:EnterAsPassenger(player, model)
+		return if didEnter then nil else "There's no free seat."
+	end
+	InteractionServerService:Register("OwnedVehicle", {
+		ActionText = "Get in",
+		ObjectText = "Car",
+		MaxDistance = 13,
+		Use = enter,
+	})
+	InteractionServerService:Register("OwnedBoat", {
+		ActionText = "Board",
+		ObjectText = "Boat",
+		MaxDistance = VehicleCatalog.BoardDistance,
+		Use = enter,
+	})
+end
+
+return Module

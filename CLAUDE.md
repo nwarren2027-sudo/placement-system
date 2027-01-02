@@ -89,6 +89,13 @@ the staging experience**, and publishing a GitHub release publishes them to prod
   as files.
 - Each place's `src/ServerScriptService/Tests/Packages/default.project.json` mounts
   `test_packages/roblox_packages` at `Tests.Packages`. Keep it in place.
+- **Build the map from real models, not native Roblox parts, wherever you can.** Before making
+  anything out of parts, look for a model in this order: `MapTools/Props.rbxm` and `Plants.rbxm`,
+  the rest of the Summit Bay library they came from, then the connected plugins and tools (the
+  Studio MCP's Creator Store search, for one). Preview a store model and check it for scripts
+  before using it. Use plain parts only for what no model fits, such as floors, simple walls, and
+  hidden collision, and say in the build report what was made from parts. Ask before anything that
+  costs Robux, credits, or money.
 
 ## Agent skills
 

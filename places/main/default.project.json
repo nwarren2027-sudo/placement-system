@@ -10,10 +10,16 @@
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "$path": "src/ServerScriptService"
+      "$path": "src/ServerScriptService",
+      "ServerPackages": {
+        "$path": "../../roblox_server_packages"
+      }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
+      "$properties": {
+        "EnableMouseLockOption": false
+      },
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$path": "src/StarterPlayer/StarterPlayerScripts"
@@ -22,7 +28,9 @@
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
-        "SignalBehavior": "Deferred"
+        "SignalBehavior": "Deferred",
+        "StreamingEnabled": true,
+        "FallenPartsDestroyHeight": -150
       },
       "$path": "src/Workspace",
       "$ignoreUnknownInstances": true
