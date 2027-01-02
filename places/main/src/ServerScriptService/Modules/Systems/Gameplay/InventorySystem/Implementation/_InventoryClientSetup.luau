@@ -1,16 +1,20 @@
 --!strict
 
-const ContextActionService = game:GetService("ContextActionService")
 const GuiService = game:GetService("GuiService")
 const Players = game:GetService("Players")
 const StarterGui = game:GetService("StarterGui")
-const UserInputService = game:GetService("UserInputService")
 
+const HudClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/HudClientService"
+)
 const InventoryClientService = require("../SystemPackage/InventoryClientService")
 const InventoryRules = require("../SystemPackage/InventoryRules")
 const ItemCatalog = require("./ItemCatalog")
 const ItemModels = require("./ItemModels")
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
+const PhoneClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/PhoneClientService"
+)
 
 const PANEL_SIZE = Vector2.new(620, 364)
 const WHITE = Color3.new(1, 1, 1)
@@ -43,13 +47,6 @@ end
 local function buildAsync()
 	local panel = Panel.newAsync("Inventory", PANEL_SIZE)
 	local root = panel.Root
-	-- shortcut: a plain button, until the HUD in Build 22 places it with the others.
-	local bagButton = Panel.createButton("Bag", UDim2.fromOffset(60, 52), panel.Gui)
-	bagButton.AnchorPoint = Vector2.new(1, 0.5)
-	bagButton.Position = UDim2.new(1, -10, 0.5, 0)
-	bagButton.BackgroundColor3 = Panel.PanelColor
-	bagButton.BackgroundTransparency = 0.2
-
 	local bagTab = Panel.createButton("", UDim2.fromOffset(150, 44), root)
 	bagTab.Position = UDim2.fromOffset(12, 8)
 	local storageTab = Panel.createButton("", UDim2.fromOffset(170, 44), root)
@@ -287,24 +284,15 @@ local function buildAsync()
 	storageTab.Activated:Connect(function()
 		showTab(true)
 	end)
-	bagButton.Activated:Connect(toggle)
-	ContextActionService:BindAction("ToggleInventory", function(_, state, input)
-		-- While the bag is open, the D-pad moves between its buttons.
-		if panel:IsOpen() and input.KeyCode == Enum.KeyCode.DPadUp then
-			return Enum.ContextActionResult.Pass
-		end
-		if state == Enum.UserInputState.Begin then
-			toggle()
-		end
-		return Enum.ContextActionResult.Sink
-	end, false, Enum.KeyCode.B, Enum.KeyCode.DPadUp)
-
-	local function showKeyHint()
-		local isKeyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		bagButton.Text = if isKeyboard then "Bag\n[B]" else "Bag"
-	end
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showKeyHint)
-	showKeyHint()
+	HudClientService:AddButton({
+		Name = "Bag",
+		Icon = "🎒",
+		Order = 2,
+		Key = Enum.KeyCode.B,
+		GamepadKey = Enum.KeyCode.DPadUp,
+		OnPressed = toggle,
+	})
+	PhoneClientService:AddApp({ Name = "Bag", Icon = "🎒", Order = 3, OnPressed = toggle })
 
 	InventoryClientService:ObserveChanged(render)
 	InventoryClientService:ObserveStorageOpened(function(position, distance)

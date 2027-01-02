@@ -20,6 +20,7 @@ export type Profile = {
 	Progression: { Level: number, Experience: number },
 	Gang: { Id: string, Rank: string },
 	Businesses: { Owned: { [string]: { AcquiredAt: number } } },
+	Settings: { [string]: string },
 }
 
 local Module = {}
@@ -35,6 +36,7 @@ Module.Template = {
 	Progression = { Level = 1, Experience = 0 },
 	Gang = { Id = "", Rank = "" },
 	Businesses = { Owned = {} },
+	Settings = {},
 } :: Profile
 
 -- Migrations[n] changes a version n profile into version n + 1. New fields need none: a loaded

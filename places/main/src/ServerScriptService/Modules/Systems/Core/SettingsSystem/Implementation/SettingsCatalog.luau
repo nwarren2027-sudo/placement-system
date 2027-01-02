@@ -1,0 +1,16 @@
+--!strict
+
+export type Setting = { Name: string, Label: string, Options: { string } }
+
+-- In the order the settings screen lists them. The first option is the default. Saves hold
+-- the Name and the option, so renaming either sets players back to the default.
+return {
+	{ Name = "Minimap", Label = "Minimap", Options = { "On", "Off" } },
+	{ Name = "MapTurns", Label = "Minimap turns with you", Options = { "On", "Off" } },
+	{
+		Name = "HudSize",
+		Label = "Button and minimap size",
+		Options = { "Normal", "Large", "Small" },
+	},
+	{ Name = "MessageTime", Label = "Messages stay for", Options = { "6 seconds", "12 seconds" } },
+} :: { Setting }

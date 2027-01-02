@@ -136,6 +136,10 @@ function Module.newAsync(name: string, size: Vector2): Panel
 	return self
 end
 
+function Module.isAnyOpen(): boolean
+	return openPanel ~= nil
+end
+
 function Panel.IsOpen(self: Panel): boolean
 	return openPanel == self
 end

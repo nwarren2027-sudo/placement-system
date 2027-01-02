@@ -54,8 +54,8 @@ local function showSaveAsync(player: Player)
 	gui.Name = "DevSaveView"
 	gui.ResetOnSpawn = false
 	local label = Instance.new("TextLabel")
-	label.AnchorPoint = Vector2.new(1, 0)
-	label.Position = UDim2.new(1, -8, 0, 8)
+	label.AnchorPoint = Vector2.new(0, 1)
+	label.Position = UDim2.new(0, 8, 1, -8)
 	label.Size = UDim2.fromOffset(330, 0)
 	label.AutomaticSize = Enum.AutomaticSize.Y
 	label.BackgroundTransparency = 0.35
@@ -77,8 +77,8 @@ local function showSaveAsync(player: Player)
 			if name == "Currency" then
 				section = { Cash = section.Cash, Bank = section.Bank }
 			end
-			-- The bag screen already shows the inventory, and it would fill this view.
-			if name ~= "Inventory" then
+			-- The bag and settings screens already show these.
+			if name ~= "Inventory" and name ~= "Settings" then
 				table.insert(lines, `{name}: {HttpService:JSONEncode(section)}`)
 			end
 		end
