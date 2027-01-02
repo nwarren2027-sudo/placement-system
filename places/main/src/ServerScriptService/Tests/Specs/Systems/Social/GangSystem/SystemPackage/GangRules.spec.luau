@@ -21,6 +21,23 @@ local function getRank(from: GangRules.Gang?, id: number): string?
 	return member and member.Rank
 end
 
+local function transfer(
+	from: GangRules.Gang,
+	id: string,
+	userId: number,
+	amount: number,
+	items: { [string]: number }?
+): (GangRules.Gang?, string?)
+	local change = { Id = id, GangId = from.Id, Amount = amount, Items = items }
+	return GangRules.transfer(from, userId, change)
+end
+
+-- With a headquarters and no money left.
+local function buyBuilding()
+	gang = transfer(gang, "price", LEADER, 100) :: GangRules.Gang
+	gang = GangRules.buyHeadquarters(gang, LEADER, "Hall", 100) :: GangRules.Gang
+end
+
 local function isRefused(new: GangRules.Gang?, problem: string?): boolean
 	return new == nil and problem ~= nil
 end
@@ -69,7 +86,7 @@ describe("GangRules", function()
 
 	it("lets a leader go only when alone and the funds are empty", function()
 		local alone = GangRules.join(GangRules.create("b", "Solo", "x", "Teal"), 9, "P9")
-		local rich = GangRules.transfer(alone :: GangRules.Gang, "t", 9, 50)
+		local rich = transfer(alone :: GangRules.Gang, "t", 9, 50)
 
 		expect(isRefused(GangRules.leave(gang, LEADER))).toBe(true)
 		expect(isRefused(GangRules.leave(rich :: GangRules.Gang, 9))).toBe(true)
@@ -86,13 +103,74 @@ describe("GangRules", function()
 	end)
 
 	it("counts a transfer once, and keeps money from the wrong hands", function()
-		gang = GangRules.transfer(gang, "t1", MEMBER, 100) :: GangRules.Gang
-		gang = GangRules.transfer(gang, "t1", MEMBER, 100) :: GangRules.Gang
+		gang = transfer(gang, "t1", MEMBER, 100) :: GangRules.Gang
+		gang = transfer(gang, "t1", MEMBER, 100) :: GangRules.Gang
 
 		expect(gang.Funds).toBe(100)
-		expect(isRefused(GangRules.transfer(gang, "t2", CAPTAIN, -10))).toBe(true)
-		expect(isRefused(GangRules.transfer(gang, "t3", UNDERBOSS, -101))).toBe(true)
-		expect(isRefused(GangRules.transfer(gang, "t4", 99, 10))).toBe(true)
-		expect((GangRules.transfer(gang, "t5", UNDERBOSS, -100) :: GangRules.Gang).Funds).toBe(0)
+		expect(isRefused(transfer(gang, "t2", CAPTAIN, -10))).toBe(true)
+		expect(isRefused(transfer(gang, "t3", UNDERBOSS, -101))).toBe(true)
+		expect(isRefused(transfer(gang, "t4", 99, 10))).toBe(true)
+		expect((transfer(gang, "t5", UNDERBOSS, -100) :: GangRules.Gang).Funds).toBe(0)
+	end)
+
+	it("lets only the leader buy one building, with the gang's money", function()
+		expect(isRefused(GangRules.buyHeadquarters(gang, LEADER, "Hall", 100))).toBe(true)
+		gang = transfer(gang, "t1", LEADER, 150) :: GangRules.Gang
+		expect(isRefused(GangRules.buyHeadquarters(gang, UNDERBOSS, "Hall", 100))).toBe(true)
+		gang = GangRules.buyHeadquarters(gang, LEADER, "Hall", 100) :: GangRules.Gang
+
+		expect(gang.Headquarters).toBe("Hall")
+		expect(gang.Funds).toBe(50)
+		expect(isRefused(GangRules.buyHeadquarters(gang, LEADER, "Court", 10))).toBe(true)
+	end)
+
+	it("sells a building only with an empty stash, and keeps the upgrades", function()
+		buyBuilding()
+		gang = transfer(gang, "t1", LEADER, 30, { Fish = 2 }) :: GangRules.Gang
+		gang = GangRules.upgrade(gang, LEADER, "Stash", 1, 30) :: GangRules.Gang
+
+		expect(isRefused(GangRules.sellHeadquarters(gang, LEADER, "Hall", 70))).toBe(true)
+		gang = transfer(gang, "t2", LEADER, 0, { Fish = -2 }) :: GangRules.Gang
+		expect(isRefused(GangRules.sellHeadquarters(gang, UNDERBOSS, "Hall", 70))).toBe(true)
+		gang = GangRules.sellHeadquarters(gang, LEADER, "Hall", 70) :: GangRules.Gang
+
+		expect(gang.Headquarters).toBeNil()
+		expect(gang.Funds).toBe(70)
+		expect(GangRules.getLevel(gang, "Stash")).toBe(1)
+	end)
+
+	it("charges for an upgrade once, however often it is tried", function()
+		buyBuilding()
+		gang = transfer(gang, "t1", LEADER, 90) :: GangRules.Gang
+		expect(isRefused(GangRules.upgrade(gang, CAPTAIN, "Crew", 1, 30))).toBe(true)
+		for _ = 1, 2 do
+			gang = GangRules.upgrade(gang, UNDERBOSS, "Crew", 1, 30) :: GangRules.Gang
+		end
+
+		expect(gang.Funds).toBe(60)
+		expect(GangRules.getMaxMembers(gang)).toBe(14)
+	end)
+
+	it("opens the stash to the ranks the leader picks", function()
+		buyBuilding()
+		expect(isRefused(transfer(gang, "t1", MEMBER, 0, { Fish = 1 }))).toBe(true)
+		expect(isRefused(GangRules.setPermission(gang, UNDERBOSS, "UseStash", "Member"))).toBe(true)
+		expect(isRefused(GangRules.setPermission(gang, LEADER, "Remove", "Member"))).toBe(true)
+		gang = GangRules.setPermission(gang, LEADER, "UseStash", "Member") :: GangRules.Gang
+
+		gang = transfer(gang, "t1", MEMBER, 0, { Fish = 1 }) :: GangRules.Gang
+
+		expect(gang.Stash).toEqual({ Fish = 1 })
+	end)
+
+	it("moves all of the items or none, and no more than fit", function()
+		buyBuilding()
+		gang = transfer(gang, "t1", LEADER, 0, { Fish = 49 }) :: GangRules.Gang
+
+		expect(isRefused(transfer(gang, "t2", LEADER, 0, { Rope = 2 }))).toBe(true)
+		expect(isRefused(transfer(gang, "t3", LEADER, 0, { Rope = 1, Fish = -50 }))).toBe(true)
+		expect(gang.Stash).toEqual({ Fish = 49 })
+		gang = transfer(gang, "t4", LEADER, 0, { Rope = 2, Fish = -1 }) :: GangRules.Gang
+		expect(gang.Stash).toEqual({ Fish = 48, Rope = 2 })
 	end)
 end)

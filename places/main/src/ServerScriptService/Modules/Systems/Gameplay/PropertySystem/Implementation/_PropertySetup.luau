@@ -14,17 +14,12 @@ const DecorServerService = require("../SystemPackage/DecorServerService")
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
+const PrivateRooms = require("@game/ServerScriptService/Modules/Utilities/PrivateRooms")
 const PropertyCatalog = require("./PropertyCatalog")
 const PropertyServerService = require("../SystemPackage/PropertyServerService")
 const moveCharacterAsync = require("@game/ServerScriptService/Modules/Utilities/moveCharacterAsync")
 
--- Straight above the building, so the player's place on the map stays right, and far enough
--- that the city streams out.
-const HOME_HEIGHT, HOME_SPACING = 5000, 120
-
 local Module = {}
-
-local levels = {} :: { [number]: Model? }
 
 local function createHome(
 	owner: Player,
@@ -40,12 +35,8 @@ local function createHome(
 		warn(`[Property] No interior for {propertyId}. Run MapTools.WorldHomes.`)
 		return nil, nil
 	end
-	local level = 1
-	while levels[level] do
-		level += 1
-	end
 	local model = source:Clone() :: Model
-	local frame = CFrame.new(door.X, HOME_HEIGHT + level * HOME_SPACING, door.Z)
+	local frame = PrivateRooms.findFrame(model, door)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:PivotTo(frame)
 	model:SetAttribute("HomeOwner", owner.UserId)
@@ -58,7 +49,6 @@ local function createHome(
 			CollectionService:AddTag(item, "Interactable")
 		end
 	end
-	levels[level] = model
 	return model, frame * entrance
 end
 
@@ -102,11 +92,6 @@ function Module:Init()
 		end,
 		CreateHome = createHome,
 		RemoveHome = function(model)
-			for level, other in levels do
-				if other == model then
-					levels[level] = nil
-				end
-			end
 			model:Destroy()
 		end,
 		MoveAsync = moveCharacterAsync,

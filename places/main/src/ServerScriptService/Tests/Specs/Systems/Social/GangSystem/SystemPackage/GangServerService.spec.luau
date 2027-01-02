@@ -13,17 +13,18 @@ const PACKAGE =
 
 const PRICE, START_CASH = 100, 1000
 
-type Save = { Cash: number, Gang: { Id: string, Transfer: any } }
+type Save = { Cash: number, Fish: number, Gang: { Id: string, Transfer: any } }
 local saves: { [any]: Save }
 local stored: { [string]: any }
 -- "Down" changes nothing, and "Silent" saves without an answer.
 local storeState: "Up" | "Down" | "Silent"
 local canSavePlayers: boolean
+local isNear: boolean
 local GangServerService: any
 
 local function addPlayer(id: number): any
 	local player = { UserId = id, DisplayName = `P{id}` }
-	saves[player] = { Cash = START_CASH, Gang = { Id = "", Transfer = nil } }
+	saves[player] = { Cash = START_CASH, Fish = 10, Gang = { Id = "", Transfer = nil } }
 	GangServerService:LoadAsync(player)
 	return player
 end
@@ -38,11 +39,16 @@ local function getFunds(player: any): number
 	return stored[`Gang/{saves[player].Gang.Id}`].Funds
 end
 
+local function getStash(player: any): { [string]: number }
+	return stored[`Gang/{saves[player].Gang.Id}`].Stash or {}
+end
+
 describe("GangServerService", function()
 	beforeEach(function()
 		jest.useFakeTimers()
 		jest.resetModules()
 		saves, stored, storeState, canSavePlayers = {}, {}, "Up", true
+		isNear = true
 		jest.mock(PACKAGE.GangNetwork, function()
 			return { Changed = { FireClient = function() end } }
 		end)
@@ -80,6 +86,30 @@ describe("GangServerService", function()
 			Grant = function(player, amount)
 				saves[player].Cash += amount
 				return true
+			end,
+			TakeItems = function(player, items)
+				saves[player].Fish -= items.Fish or 0
+				return true
+			end,
+			GiveItems = function(player, items)
+				saves[player].Fish += items.Fish
+				return true
+			end,
+			IsStorable = function(itemId)
+				return itemId == "Fish"
+			end,
+			GetHeadquartersPrice = function(id)
+				return if id == "Hall" then PRICE else nil
+			end,
+			GetUpgradePrice = function()
+				return nil
+			end,
+			SaleShare = 0.7,
+			IsAtHeadquarters = function()
+				return isNear
+			end,
+			IsAtStash = function()
+				return isNear
 			end,
 			IsLook = function(emblem, color)
 				return emblem == "x" and color == "Teal"
@@ -162,15 +192,24 @@ describe("GangServerService", function()
 		{ name = "the gang save is down", state = "Down", canSave = true },
 		{ name = "the gang save doesn't answer", state = "Silent", canSave = true },
 		{ name = "the player's save is down", state = "Up", canSave = false },
-	})("neither makes nor loses money when $name", function(case: any)
+	})("neither makes nor loses money or items when $name", function(case: any)
 		local leader = addPlayer(1)
 		act(leader, "Create", "Bay Kings", "x", "Teal")
-		act(leader, "Deposit", 300)
+		act(leader, "Deposit", 400)
+		act(leader, "BuyHeadquarters", "Hall")
+		act(leader, "MoveItems", { Fish = 4 })
 		local total = saves[leader].Cash + getFunds(leader)
 
-		for _, action in { "Deposit", "Withdraw" } do
+		for _, change in
+			{
+				{ "Deposit", 200 },
+				{ "Withdraw", 200 },
+				{ "MoveItems", { Fish = 3 } },
+				{ "MoveItems", { Fish = -3 } },
+			} :: { { any } }
+		do
 			storeState, canSavePlayers = case.state, case.canSave
-			act(leader, action, 200)
+			act(leader, table.unpack(change))
 			storeState, canSavePlayers = "Up", true
 			GangServerService:LoadAsync(leader)
 		end
@@ -178,5 +217,29 @@ describe("GangServerService", function()
 		expect(saves[leader].Gang.Transfer).toBeNil()
 		expect(saves[leader].Cash + getFunds(leader)).toBe(total)
 		expect(getFunds(leader)).toBe(300)
+		expect(saves[leader].Fish).toBe(6)
+		expect(getStash(leader)).toEqual({ Fish = 4 })
+	end)
+
+	it("moves items only at the stash, and only real amounts of what it takes", function()
+		local leader = addPlayer(1)
+		act(leader, "Create", "Bay Kings", "x", "Teal")
+		act(leader, "Deposit", PRICE)
+		isNear = false
+		act(leader, "BuyHeadquarters", "Hall")
+		expect(GangServerService:GetGang(leader).Headquarters).toBeNil()
+		isNear = true
+		act(leader, "BuyHeadquarters", "Hall")
+		for _, items in
+			{ { Fish = 0.5 }, { Fish = 0 / 0 }, { Fish = math.huge }, { Loot = 1 }, { 1 }, "Fish" } :: { any }
+		do
+			act(leader, "MoveItems", items)
+		end
+		isNear = false
+		act(leader, "MoveItems", { Fish = 1 })
+
+		expect(GangServerService:GetGang(leader).Headquarters).toBe("Hall")
+		expect(getStash(leader)).toEqual({})
+		expect(saves[leader].Fish).toBe(10)
 	end)
 end)

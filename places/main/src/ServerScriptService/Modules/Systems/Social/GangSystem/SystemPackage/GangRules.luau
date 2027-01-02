@@ -21,6 +21,14 @@ export type Gang = {
 	Members: { [string]: Member },
 	-- The last transfer of each user, so that one tried twice counts once.
 	LastTransfers: { [string]: string },
+	-- The building they own. Only an owner has any of what follows.
+	Headquarters: string?,
+	-- Levels by id. They stay with the gang when it moves.
+	Upgrades: { [string]: number }?,
+	-- The shared items, by item id.
+	Stash: { [string]: number }?,
+	-- The lowest rank for each of these, where the leader changed it.
+	Permissions: { [string]: Rank }?,
 	-- Nobody is left. Kept so that other servers find out.
 	IsGone: boolean?,
 }
@@ -33,11 +41,28 @@ export type Invite = {
 }
 -- What a player's screen shows.
 export type View = { Gang: Gang?, Invites: { Invite } }
-export type Permission = "Invite" | "Remove" | "Withdraw" | "ChangeLook"
+export type Permission =
+	"Invite"
+	| "Remove"
+	| "Withdraw"
+	| "ChangeLook"
+	| "UseStash"
+	| "Upgrade"
+	| "ManageHeadquarters"
+--[[
+	Money and items on their way between a member and the gang. Above zero goes to the
+	gang, and below zero comes out of it.
+]]
+export type Transfer = { Id: string, GangId: string, Amount: number, Items: { [string]: number }? }
 
 local Module = {}
 
-Module.MaxMembers = 12
+-- Each level of the Crew upgrade adds to the first, and each of Stash is one step on.
+const MAX_MEMBERS, MEMBERS_PER_LEVEL = 12, 2
+const STASH_SIZES = { 50, 100, 200, 400 }
+Module.UpgradeLevels = { Crew = 4, Stash = #STASH_SIZES - 1, Garage = 1 } :: { [string]: number? }
+-- What the leader can hand to other ranks.
+Module.Delegated = { "Invite", "Withdraw", "UseStash", "Upgrade" } :: { Permission }
 Module.MaxFunds = 1e9
 Module.Ranks = { "Member", "Captain", "Underboss", "Leader" } :: { Rank }
 -- The lowest rank that may do it.
@@ -46,9 +71,14 @@ const NEEDED = {
 	Remove = "Underboss",
 	Withdraw = "Underboss",
 	ChangeLook = "Leader",
-} :: { [Permission]: Rank }
+	UseStash = "Captain",
+	Upgrade = "Underboss",
+	ManageHeadquarters = "Leader",
+} :: { [string]: Rank }
 const NOT_ALLOWED = "Your rank can't do that."
 const NOT_MEMBER = "They aren't in the gang anymore."
+const TOO_POOR = "The gang doesn't have that much money."
+const FUNDS_FULL = "The gang can't hold that much money."
 
 local function getOrder(rank: Rank): number
 	return table.find(Module.Ranks, rank) or 0
@@ -76,9 +106,41 @@ function Module.countMembers(gang: Gang): number
 	return count
 end
 
-function Module.can(rank: Rank, permission: Permission): boolean
-	return getOrder(rank) >= getOrder(NEEDED[permission])
+function Module.getLevel(gang: Gang, upgrade: string): number
+	return gang.Upgrades and gang.Upgrades[upgrade] or 0
 end
+
+function Module.getMaxMembers(gang: Gang): number
+	return MAX_MEMBERS + Module.getLevel(gang, "Crew") * MEMBERS_PER_LEVEL
+end
+
+-- How many items the stash holds.
+function Module.getStashSize(gang: Gang): number
+	return STASH_SIZES[Module.getLevel(gang, "Stash") + 1]
+end
+
+function Module.countStash(gang: Gang): number
+	local count = 0
+	for _, amount in gang.Stash or {} :: { [string]: number } do
+		count += amount
+	end
+	return count
+end
+
+function Module.getNeededRank(gang: Gang, permission: Permission): Rank
+	return gang.Permissions and gang.Permissions[permission] or NEEDED[permission]
+end
+
+function Module.can(gang: Gang, rank: Rank, permission: Permission): boolean
+	return getOrder(rank) >= getOrder(Module.getNeededRank(gang, permission))
+end
+
+-- Whether this user is in the gang and may do it.
+local function isAllowed(gang: Gang, userId: number, permission: Permission): boolean
+	local member = Module.getMember(gang, userId)
+	return member ~= nil and Module.can(gang, member.Rank, permission)
+end
+Module.isAllowed = isAllowed
 
 -- Whether someone of this rank may give a member of oldRank a new one.
 function Module.canSetRank(actor: Rank, oldRank: Rank, newRank: Rank): boolean
@@ -90,7 +152,7 @@ function Module.canSetRank(actor: Rank, oldRank: Rank, newRank: Rank): boolean
 end
 
 function Module.canRemove(actor: Rank, rank: Rank): boolean
-	return Module.can(actor, "Remove") and getOrder(rank) < getOrder(actor)
+	return getOrder(actor) >= getOrder(NEEDED.Remove) and getOrder(rank) < getOrder(actor)
 end
 
 function Module.create(id: string, name: string, emblem: string, color: string): Gang
@@ -114,7 +176,7 @@ function Module.join(gang: Gang, userId: number, name: string): (Gang?, string?)
 		return gang, nil
 	end
 	local count = Module.countMembers(gang)
-	if count >= Module.MaxMembers then
+	if count >= Module.getMaxMembers(gang) then
 		return nil, `{gang.Name} is full.`
 	end
 	local new = copy(gang)
@@ -135,6 +197,8 @@ function Module.leave(gang: Gang, userId: number): (Gang?, string?)
 		return nil, "Make someone else the leader before you go."
 	elseif isLast and gang.Funds > 0 then
 		return nil, "Take the gang's money out first. The gang ends when you go."
+	elseif isLast and gang.Headquarters then
+		return nil, "Sell the headquarters first. The gang ends when you go."
 	end
 	local new = copy(gang)
 	new.Members[tostring(userId)] = nil
@@ -176,8 +240,7 @@ function Module.setLook(
 	emblem: string,
 	color: string
 ): (Gang?, string?)
-	local actor = Module.getMember(gang, actorId)
-	if not actor or not Module.can(actor.Rank, "ChangeLook") then
+	if not isAllowed(gang, actorId, "ChangeLook") then
 		return nil, NOT_ALLOWED
 	end
 	local new = copy(gang)
@@ -185,29 +248,140 @@ function Module.setLook(
 	return new, nil
 end
 
--- Puts money in, or takes it out when amount is below zero.
-function Module.transfer(
+-- Lets everyone from this rank up do something that was for other ranks before.
+function Module.setPermission(
 	gang: Gang,
-	transferId: string,
-	userId: number,
-	amount: number
+	actorId: number,
+	permission: Permission,
+	rank: Rank
 ): (Gang?, string?)
-	if gang.LastTransfers[tostring(userId)] == transferId then
-		return gang, nil
-	end
-	local member = Module.getMember(gang, userId)
-	if not member then
-		return nil, "You aren't in that gang anymore."
-	elseif amount < 0 and not Module.can(member.Rank, "Withdraw") then
+	local actor = Module.getMember(gang, actorId)
+	if not actor or actor.Rank ~= "Leader" or not table.find(Module.Delegated, permission) then
 		return nil, NOT_ALLOWED
-	elseif gang.Funds + amount < 0 then
-		return nil, "The gang doesn't have that much."
-	elseif gang.Funds + amount > Module.MaxFunds then
-		return nil, "The gang can't hold that much."
 	end
 	local new = copy(gang)
+	local permissions: { [string]: Rank } = table.clone(gang.Permissions or {})
+	permissions[permission] = rank
+	new.Permissions = permissions
+	return new, nil
+end
+
+-- Buys a building with the gang's money.
+function Module.buyHeadquarters(
+	gang: Gang,
+	actorId: number,
+	id: string,
+	price: number
+): (Gang?, string?)
+	if not isAllowed(gang, actorId, "ManageHeadquarters") then
+		return nil, NOT_ALLOWED
+	elseif gang.Headquarters == id then
+		return gang, nil
+	elseif gang.Headquarters then
+		return nil, "Sell your other headquarters first."
+	elseif gang.Funds < price then
+		return nil, TOO_POOR
+	end
+	local new = copy(gang)
+	new.Funds -= price
+	new.Headquarters = id
+	return new, nil
+end
+
+-- Upgrades stay with the gang, for its next building.
+function Module.sellHeadquarters(
+	gang: Gang,
+	actorId: number,
+	id: string,
+	refund: number
+): (Gang?, string?)
+	if not isAllowed(gang, actorId, "ManageHeadquarters") then
+		return nil, NOT_ALLOWED
+	elseif gang.Headquarters ~= id then
+		return gang, nil
+	elseif Module.countStash(gang) > 0 then
+		return nil, "Take everything out of the stash first."
+	elseif gang.Funds + refund > Module.MaxFunds then
+		return nil, FUNDS_FULL
+	end
+	local new = copy(gang)
+	new.Funds += refund
+	new.Headquarters = nil
+	return new, nil
+end
+
+-- level is the one to reach, so that a second try can't buy the next one too.
+function Module.upgrade(
+	gang: Gang,
+	actorId: number,
+	upgrade: string,
+	level: number,
+	price: number
+): (Gang?, string?)
+	local current = Module.getLevel(gang, upgrade)
+	if not isAllowed(gang, actorId, "Upgrade") then
+		return nil, NOT_ALLOWED
+	elseif not gang.Headquarters then
+		return nil, "Your gang needs a headquarters first."
+	elseif level > (Module.UpgradeLevels[upgrade] or 0) or level ~= current + 1 then
+		return gang, nil
+	elseif gang.Funds < price then
+		return nil, TOO_POOR
+	end
+	local new = copy(gang)
+	new.Funds -= price
+	local upgrades = table.clone(gang.Upgrades or {})
+	upgrades[upgrade] = level
+	new.Upgrades = upgrades
+	return new, nil
+end
+
+-- Moves the stash's items, all of them or none. Returns what it holds then.
+local function moveItems(gang: Gang, items: { [string]: number }): ({ [string]: number }?, string?)
+	local stash: { [string]: number? } = table.clone(gang.Stash or {}) :: any
+	local isAdding, count = false, Module.countStash(gang)
+	for id, change in items do
+		local left = (stash[id] or 0) + change
+		if left < 0 then
+			return nil, "Someone took that out of the stash already."
+		end
+		stash[id] = if left > 0 then left else nil
+		count += change
+		isAdding = isAdding or change > 0
+	end
+	if isAdding and count > Module.getStashSize(gang) then
+		return nil, "The stash is full."
+	end
+	return stash :: { [string]: number }, nil
+end
+
+-- Counts each transfer once, however often it is tried.
+function Module.transfer(gang: Gang, userId: number, transfer: Transfer): (Gang?, string?)
+	if gang.LastTransfers[tostring(userId)] == transfer.Id then
+		return gang, nil
+	end
+	local amount, items = transfer.Amount, transfer.Items
+	if not Module.getMember(gang, userId) then
+		return nil, "You aren't in that gang anymore."
+	elseif amount < 0 and not isAllowed(gang, userId, "Withdraw") then
+		return nil, NOT_ALLOWED
+	elseif items and not (gang.Headquarters and isAllowed(gang, userId, "UseStash")) then
+		return nil, NOT_ALLOWED
+	elseif gang.Funds + amount < 0 then
+		return nil, TOO_POOR
+	elseif gang.Funds + amount > Module.MaxFunds then
+		return nil, FUNDS_FULL
+	end
+	local new = copy(gang)
+	if items then
+		local stash, problem = moveItems(gang, items)
+		if not stash then
+			return nil, problem
+		end
+		new.Stash = stash
+	end
 	new.Funds += amount
-	new.LastTransfers[tostring(userId)] = transferId
+	new.LastTransfers[tostring(userId)] = transfer.Id
 	return new, nil
 end
 

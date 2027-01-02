@@ -52,8 +52,16 @@ export type Profile = {
 	},
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },
-	-- Transfer is money on its way to or from the gang, below zero when taken out.
-	Gang: { Id: string, Transfer: { Id: string, GangId: string, Amount: number }? },
+	-- Transfer is what is on its way to the gang, or from it when below zero.
+	Gang: {
+		Id: string,
+		Transfer: {
+			Id: string,
+			GangId: string,
+			Amount: number,
+			Items: { [string]: number }?,
+		}?,
+	},
 	Businesses: {
 		Owned: {
 			[string]: {

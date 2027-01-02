@@ -6,6 +6,10 @@ const Players = game:GetService("Players")
 const GangCatalog = require("./GangCatalog")
 const GangClientService = require("../SystemPackage/GangClientService")
 const GangRules = require("../SystemPackage/GangRules")
+const GangStashPanel = require("./GangStashPanel")
+const NavigationClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/NavigationClientService"
+)
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const PhoneClientService = require(
 	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/PhoneClientService"
@@ -19,8 +23,25 @@ const ROW_HEIGHT = 46
 const TILE, EMBLEM_WIDTH = 50, 70
 const LEFT = Enum.TextXAlignment.Left
 const DARK = Color3.fromRGB(8, 24, 28)
+-- From above. The server checks the distance to the door itself.
+const BUY_DISTANCE = 60
 
-type Page = "Roster" | "Money" | "Look" | "Start" | "Invitations" | "Invite" | "Person"
+const PERMISSION_TEXTS = {
+	Invite = { Title = "Invite people", Short = "invites" },
+	Withdraw = { Title = "Take money out", Short = "money" },
+	UseStash = { Title = "Use the stash", Short = "stash" },
+	Upgrade = { Title = "Buy upgrades", Short = "upgrades" },
+} :: { [string]: { Title: string, Short: string } }
+
+type Page =
+	"Roster"
+	| "Money"
+	| "Headquarters"
+	| "Look"
+	| "Start"
+	| "Invitations"
+	| "Invite"
+	| "Person"
 
 local Module = {}
 
@@ -66,6 +87,26 @@ local function createBox(placeholder: string, text: string, parent: Instance): T
 	return box
 end
 
+-- What someone of this rank can do, in a few words.
+local function describeRank(gang: GangRules.Gang, rank: GangRules.Rank): string
+	local words = {}
+	for index = 1, #GangRules.Delegated do
+		local permission: GangRules.Permission = GangRules.Delegated[index] :: any
+		if GangRules.can(gang, rank, permission) then
+			table.insert(words, PERMISSION_TEXTS[permission].Short)
+		end
+	end
+	return if #words > 0 then `Can use: {table.concat(words, ", ")}` else "Puts money in"
+end
+
+-- Asks before doing what a row's button says.
+local function confirmIn(list: Instance, buttonName: string, onConfirmed: () -> ())
+	local button = list:FindFirstChild(buttonName, true)
+	if button and button:IsA("TextButton") then
+		Panel.confirm(button, "Sure?", onConfirmed)
+	end
+end
+
 local function buildAsync()
 	local panel = Panel.newAsync("Gang", PANEL_SIZE)
 	local root = panel.Root
@@ -76,6 +117,7 @@ local function buildAsync()
 		BackgroundTransparency = 1,
 	}, root) :: Frame
 	local render: () -> ()
+	local drawnPage = nil :: Page?
 
 	local function show(newPage: Page)
 		page = newPage
@@ -260,7 +302,7 @@ local function buildAsync()
 				GangClientService:Request("Leave")
 			end)
 		end)
-		if GangRules.can(mine.Rank, "Invite") then
+		if GangRules.can(gang, mine.Rank, "Invite") then
 			addButton("Invite", PAGE_X, 338, 226).Activated:Connect(function()
 				show("Invite")
 			end)
@@ -284,24 +326,18 @@ local function buildAsync()
 				list,
 				-index,
 				rank,
-				if isHandOver
-					then "Hands the gang to them"
-					elseif index == 3 then "Invites, removes, and takes money out"
-					elseif index == 2 then "Invites people"
-					else "Puts money in",
+				if isHandOver then "Hands the gang to them" else describeRank(gang, rank),
 				{
 					{
 						Text = if isHandOver then "Hand over" else "Choose",
 						IsQuiet = isHandOver,
 						OnPressed = function()
-							local button =
-								list:FindFirstChild(`{-index}Hand over`, true) :: TextButton?
 							local function choose()
 								GangClientService:Request("SetRank", personId, rank)
 								show("Roster")
 							end
-							if button then
-								Panel.confirm(button, "Sure?", choose)
+							if isHandOver then
+								confirmIn(list, `{-index}Hand over`, choose)
 							else
 								choose()
 							end
@@ -382,7 +418,7 @@ local function buildAsync()
 		box:GetPropertyChangedSignal("Text"):Connect(function()
 			typedAmount = box.Text
 		end)
-		local canWithdraw = GangRules.can(mine.Rank, "Withdraw")
+		local canWithdraw = GangRules.can(gang, mine.Rank, "Withdraw")
 		local function addMove(text: string, action: string, x: number, width: number): TextButton
 			local button = addButton(text, x, 232, width)
 			button.Activated:Connect(function()
@@ -400,13 +436,166 @@ local function buildAsync()
 		end
 		Panel.createLabel({
 			Text = if canWithdraw
-				then "Everyone can put money in. Underbosses and the leader can take it out."
-				else "Only underbosses and the leader can take money out.",
+				then "Everyone can put money in."
+				else `You need the rank of {GangRules.getNeededRank(gang, "Withdraw")} to take money out.`,
 			Position = UDim2.fromOffset(PAGE_X, 296),
 			Size = UDim2.fromOffset(PAGE_WIDTH - 10, 44),
 			TextColor3 = Panel.MutedColor,
 			TextXAlignment = LEFT,
 		}, content)
+	end
+
+	local function addHeadquartersChoice(
+		list: ScrollingFrame,
+		order: number,
+		entry: GangCatalog.Headquarters,
+		canBuy: boolean
+	)
+		local position = me.Character and me.Character:GetPivot().Position
+		local offset = position and Vector2.new(position.X, position.Z) - entry.Position
+		local isNear = offset ~= nil and offset.Magnitude < BUY_DISTANCE
+		-- The one they stand at comes first.
+		order = if isNear then 0 else order
+		local options: { Panel.Option } = {
+			{
+				Text = "Show way",
+				IsQuiet = true,
+				OnPressed = function()
+					NavigationClientService:SetWaypoint({
+						Name = entry.Name,
+						Position = entry.Position,
+					})
+					panel:Close()
+				end,
+			},
+		}
+		if isNear and canBuy then
+			table.insert(options, {
+				Text = "Buy",
+				OnPressed = function()
+					confirmIn(list, `{order}Buy`, function()
+						GangClientService:Request("BuyHeadquarters", entry.Id)
+					end)
+				end,
+			})
+		end
+		local price = formatMoney(entry.Price)
+		Panel.createRow(list, order, entry.Name, `{price}  ·  {entry.Area}`, options)
+	end
+
+	local function addUpgrade(
+		list: ScrollingFrame,
+		order: number,
+		gang: GangRules.Gang,
+		upgrade: GangCatalog.Upgrade,
+		canUpgrade: boolean
+	)
+		local level = GangRules.getLevel(gang, upgrade.Id)
+		local price = upgrade.Prices[level + 1]
+		local detail = if upgrade.Id == "Stash"
+			then `Holds {GangRules.getStashSize(gang)} items`
+			elseif upgrade.Id == "Crew" then `Room for {GangRules.getMaxMembers(gang)} members`
+			elseif level > 0 then "Bring your cars out at the door"
+			else "Lets members bring cars out at the door"
+		local text = if price then formatMoney(price) else "Done"
+		Panel.createRow(
+			list,
+			order,
+			`{upgrade.Icon} {upgrade.Name}`,
+			if price and level > 0 then `{detail}. Level {level} of {#upgrade.Prices}` else detail,
+			if price and canUpgrade
+				then {
+					{
+						Text = text,
+						OnPressed = function()
+							confirmIn(list, `{order}{text}`, function()
+								GangClientService:Request("Upgrade", upgrade.Id)
+							end)
+						end,
+					},
+				}
+				else {}
+		)
+	end
+
+	local function renderHeadquarters(gang: GangRules.Gang, mine: GangRules.Member)
+		local list = addList(322)
+		local canManage = GangRules.can(gang, mine.Rank, "ManageHeadquarters")
+		local own = gang.Headquarters and GangCatalog.getHeadquarters(gang.Headquarters)
+		if not own then
+			Panel.createRow(
+				list,
+				-1,
+				"Choose a headquarters",
+				"The leader buys it at its door with the gang's money",
+				{}
+			)
+			for order, entry in GangCatalog.Headquarters do
+				addHeadquartersChoice(list, order, entry, canManage)
+			end
+			return
+		end
+		local refund = formatMoney(math.round(own.Price * GangCatalog.SaleShare))
+		local options: { Panel.Option } = {
+			{
+				Text = "Show way",
+				OnPressed = function()
+					NavigationClientService:SetWaypoint({
+						Name = own.Name,
+						Position = own.Position,
+					})
+					panel:Close()
+				end,
+			},
+		}
+		if canManage then
+			table.insert(options, 1, {
+				Text = "Sell",
+				IsQuiet = true,
+				OnPressed = function()
+					confirmIn(list, "1Sell", function()
+						GangClientService:Request("SellHeadquarters", own.Id)
+					end)
+				end,
+			})
+		end
+		Panel.createRow(
+			list,
+			1,
+			own.Name,
+			if canManage then `Sells for {refund}` else own.Area,
+			options
+		)
+		local canUpgrade = GangRules.can(gang, mine.Rank, "Upgrade")
+		for index, upgrade in GangCatalog.Upgrades do
+			addUpgrade(list, 10 + index, gang, upgrade, canUpgrade)
+		end
+		for index = 1, #GangRules.Delegated do
+			local permission: GangRules.Permission = GangRules.Delegated[index] :: any
+			local rank = GangRules.getNeededRank(gang, permission)
+			local next = (table.find(GangRules.Ranks, rank) or 0) % #GangRules.Ranks + 1
+			Panel.createRow(
+				list,
+				20 + index,
+				PERMISSION_TEXTS[permission].Title,
+				if rank == "Leader" then "Only the leader" else `{rank} and up`,
+				if mine.Rank == "Leader"
+					then {
+						{
+							Text = "Change",
+							IsQuiet = true,
+							OnPressed = function()
+								GangClientService:Request(
+									"SetPermission",
+									permission,
+									GangRules.Ranks[next]
+								)
+							end,
+						},
+					}
+					else {}
+			)
+		end
 	end
 
 	local function renderLook(gang: GangRules.Gang)
@@ -480,14 +669,17 @@ local function buildAsync()
 		end
 		addHeader(
 			gang.Name,
-			`👑 {leader}   👥 {GangRules.countMembers(gang)}/{GangRules.MaxMembers}   You: {mine.Rank}`,
+			`👑 {leader}   👥 {GangRules.countMembers(gang)}/{GangRules.getMaxMembers(gang)}   💰 {formatMoney(
+				gang.Funds
+			)}   You: {mine.Rank}`,
 			createEmblem(gang.Emblem, gang.Color, 44, content)
 		)
 		local tabs = {
 			{ Page = "Roster" :: Page, Text = "Roster" },
 			{ Page = "Money" :: Page, Text = "Money" },
+			{ Page = "Headquarters" :: Page, Text = "HQ" },
 		}
-		local canChangeLook = GangRules.can(mine.Rank, "ChangeLook")
+		local canChangeLook = GangRules.can(gang, mine.Rank, "ChangeLook")
 		if canChangeLook then
 			table.insert(tabs, { Page = "Look" :: Page, Text = "Look" })
 		end
@@ -495,7 +687,7 @@ local function buildAsync()
 			page == "Start"
 			or page == "Invitations"
 			or page == "Look" and not canChangeLook
-			or page == "Invite" and not GangRules.can(mine.Rank, "Invite")
+			or page == "Invite" and not GangRules.can(gang, mine.Rank, "Invite")
 		then
 			page = "Roster"
 		end
@@ -506,6 +698,8 @@ local function buildAsync()
 			renderPerson(gang, mine)
 		elseif page == "Invite" then
 			renderInvite(gang)
+		elseif page == "Headquarters" then
+			renderHeadquarters(gang, mine)
 		elseif page == "Money" then
 			renderMoney(gang, mine)
 		else
@@ -516,8 +710,17 @@ local function buildAsync()
 	function render()
 		local selected = GuiService.SelectedObject
 		local isInside = selected ~= nil and selected:IsDescendantOf(content)
+		local oldList = content:FindFirstChildOfClass("ScrollingFrame")
+		local scroll = if oldList and drawnPage == page
+			then oldList.CanvasPosition
+			else Vector2.zero
 		content:ClearAllChildren()
 		draw()
+		drawnPage = page
+		local newList = content:FindFirstChildOfClass("ScrollingFrame")
+		if newList then
+			newList.CanvasPosition = scroll
+		end
 		if selected and isInside then
 			-- A controller stays on the same button, or goes back to the tabs.
 			GuiService.SelectedObject = (
@@ -530,6 +733,13 @@ local function buildAsync()
 		view = GangClientService:GetView()
 		if panel:IsOpen() then
 			render()
+		end
+	end)
+	GangClientService:ObserveOpened(function(newPage, position, distance)
+		if newPage == "Headquarters" then
+			page = newPage
+			render()
+			panel:Open(nil, { Position = position, Distance = distance })
 		end
 	end)
 	PhoneClientService:AddApp({
@@ -546,6 +756,7 @@ end
 
 function Module:Init()
 	task.spawn(buildAsync)
+	task.spawn(GangStashPanel.buildAsync)
 end
 
 return Module

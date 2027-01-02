@@ -17,8 +17,8 @@ const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatM
 
 type Gang = GangRules.Gang
 type Invite = GangRules.Invite & { ExpiresAt: number }
--- Amount is below zero for money taken out.
-type Transfer = { Id: string, GangId: string, Amount: number }
+type Transfer = GangRules.Transfer
+type Items = { [string]: number }
 -- The part of a player's save that belongs here.
 export type Record = { Id: string, Transfer: Transfer? }
 export type Config = {
@@ -27,6 +27,17 @@ export type Config = {
 	GetRecord: (player: Player) -> Record?,
 	Charge: (player: Player, amount: number, text: string) -> (boolean, string?),
 	Grant: (player: Player, amount: number, text: string) -> boolean,
+	-- Each moves all of the items or none, and returns whether it did.
+	TakeItems: (player: Player, items: Items) -> (boolean, string?),
+	GiveItems: (player: Player, items: Items) -> boolean,
+	IsStorable: (itemId: string) -> boolean,
+	-- Prices of buildings and of an upgrade's next level, or nil for what isn't sold.
+	GetHeadquartersPrice: (id: string) -> number?,
+	GetUpgradePrice: (upgrade: string, level: number) -> number?,
+	-- The part of its price that a building sells back for.
+	SaleShare: number,
+	IsAtHeadquarters: (player: Player, id: string) -> boolean,
+	IsAtStash: (player: Player) -> boolean,
 	IsLook: (emblem: string, color: string) -> boolean,
 	-- Whether everyone may see the text. Nil when that can't be found out.
 	IsNameFineAsync: (player: Player, name: string) -> boolean?,
@@ -42,6 +53,7 @@ const MIN_NAME, MAX_NAME = 3, 20
 const INVITE_SECONDS = 120
 const CHECK_SECONDS = 60
 const MAX_AMOUNT = 1e9
+const MAX_ITEMS, MAX_KINDS = 1000, 40
 const BUSY = "One moment. Your last change is still being saved."
 const SLOW_MONEY = "The save service is slow. The money will arrive in a minute."
 const NO_ANSWER = "Roblox's save service isn't answering. Try again in a minute."
@@ -172,6 +184,17 @@ local function changeAsync(
 	return changed, problem, true
 end
 
+-- The part of a transfer's items that goes one way.
+local function pick(items: Items?, sign: number): Items
+	local picked = {}
+	for id, change in items or {} :: Items do
+		if change * sign > 0 then
+			picked[id] = math.abs(change)
+		end
+	end
+	return picked
+end
+
 --[[
 	Finishes the transfer in the player's save. The gang remembers each member's last one, so
 	this can run again after a crash or a failed try. The player's save has to hold the
@@ -188,7 +211,7 @@ local function settleAsync(player: Player): string?
 		return SLOW_MONEY
 	end
 	local changed, problem, hasAnswer = changeAsync(transfer.GangId, function(gang)
-		return GangRules.transfer(gang, transfer.Id, player.UserId, transfer.Amount)
+		return GangRules.transfer(gang, player.UserId, transfer)
 	end)
 	if not hasAnswer then
 		return SLOW_MONEY
@@ -198,9 +221,16 @@ local function settleAsync(player: Player): string?
 	if not record or not record.Transfer or record.Transfer.Id ~= transfer.Id then
 		return nil
 	end
-	local amount = math.abs(transfer.Amount)
-	local isPayout = (changed ~= nil) == (transfer.Amount < 0)
-	if isPayout and not getConfig().Grant(player, amount, "Gang funds") then
+	-- What they get: what came out of the gang, or all they gave when it didn't take it.
+	local sign = if changed then -1 else 1
+	local items = pick(transfer.Items, sign)
+	if next(items) ~= nil and not getConfig().GiveItems(player, items) then
+		return "Your bag is full. Make some room, and your things will arrive."
+	end
+	-- The bag has its part now, whatever happens to the money.
+	transfer.Items = nil
+	local amount = transfer.Amount * sign
+	if amount > 0 and not getConfig().Grant(player, amount, "Gang funds") then
 		return "You can't carry that much cash. Make some room, and it will arrive."
 	end
 	record.Transfer = nil
@@ -236,6 +266,44 @@ local function transferAsync(player: Player, amount: unknown, sign: number): str
 				then `👥 You put {formatMoney(amount)} into the gang's funds.`
 				else `👥 You took {formatMoney(amount)} out of the gang's funds.`
 		)
+end
+
+-- Above zero goes into the stash, and below zero comes out.
+local function moveItemsAsync(player: Player, items: unknown): string?
+	local record, gang = getConfig().GetRecord(player), Module:GetGang(player)
+	if not record or not gang or typeof(items) ~= "table" then
+		return nil
+	elseif not getConfig().IsAtStash(player) then
+		return "You're too far from the stash."
+	elseif record.Transfer then
+		return settleAsync(player) or BUSY
+	end
+	local moved, count = {} :: Items, 0
+	for id, change in items :: { [unknown]: unknown } do
+		count += 1
+		if count > MAX_KINDS or typeof(id) ~= "string" or typeof(change) ~= "number" then
+			return nil
+		elseif change % 1 ~= 0 or change == 0 or math.abs(change) > MAX_ITEMS then
+			return nil
+		elseif change > 0 and not getConfig().IsStorable(id) then
+			return "That's too risky to leave in the stash."
+		end
+		moved[id] = change
+	end
+	if count == 0 then
+		return nil
+	end
+	local wasTaken, problem = getConfig().TakeItems(player, pick(moved, 1))
+	if not wasTaken then
+		return problem
+	end
+	record.Transfer = {
+		Id = HttpService:GenerateGUID(false),
+		GangId = gang.Id,
+		Amount = 0,
+		Items = moved,
+	}
+	return settleAsync(player) or "📦 The stash is up to date."
 end
 
 -- Returns the name as it will be shown, or nil and what is wrong with it.
@@ -312,9 +380,9 @@ local function invite(player: Player, target: unknown): string?
 	local member = gang and GangRules.getMember(gang, player.UserId)
 	if not gang or not member or typeof(target) ~= "Instance" or not target:IsA("Player") then
 		return nil
-	elseif not GangRules.can(member.Rank, "Invite") then
+	elseif not GangRules.can(gang, member.Rank, "Invite") then
 		return "Your rank can't invite people."
-	elseif GangRules.countMembers(gang) >= GangRules.MaxMembers then
+	elseif GangRules.countMembers(gang) >= GangRules.getMaxMembers(gang) then
 		return "Your gang is full."
 	end
 	local record = getConfig().GetRecord(target)
@@ -410,11 +478,66 @@ local function manageAsync(player: Player, change: (gang: Gang) -> (Gang?, strin
 	return problem
 end
 
+local function buyHeadquartersAsync(player: Player, id: unknown): string?
+	local price = if typeof(id) == "string" then getConfig().GetHeadquartersPrice(id) else nil
+	if typeof(id) ~= "string" or not price then
+		return nil
+	elseif not getConfig().IsAtHeadquarters(player, id) then
+		return "You're too far from the door."
+	end
+	return manageAsync(player, function(gang)
+		return GangRules.buyHeadquarters(gang, player.UserId, id, price)
+	end) or "👥 Your gang has a headquarters! Use the door to go in."
+end
+
+local function sellHeadquartersAsync(player: Player, id: unknown): string?
+	local price = if typeof(id) == "string" then getConfig().GetHeadquartersPrice(id) else nil
+	if typeof(id) ~= "string" or not price then
+		return nil
+	end
+	local refund = math.round(price * getConfig().SaleShare)
+	return manageAsync(player, function(gang)
+		return GangRules.sellHeadquarters(gang, player.UserId, id, refund)
+	end) or "👥 The headquarters is sold. The money is in the gang's funds."
+end
+
+local function upgradeAsync(player: Player, upgrade: unknown): string?
+	local gang = Module:GetGang(player)
+	if not gang or typeof(upgrade) ~= "string" then
+		return nil
+	end
+	local level = GangRules.getLevel(gang, upgrade) + 1
+	local price = getConfig().GetUpgradePrice(upgrade, level)
+	if not price then
+		return nil
+	end
+	return manageAsync(player, function(old)
+		return GangRules.upgrade(old, player.UserId, upgrade, level, price)
+	end) or "👥 The upgrade is done."
+end
+
 const ACTIONS = {
 	Create = createAsync,
 	Invite = invite,
 	Join = joinAsync,
 	Leave = leaveAsync,
+	BuyHeadquarters = buyHeadquartersAsync,
+	SellHeadquarters = sellHeadquartersAsync,
+	Upgrade = upgradeAsync,
+	MoveItems = moveItemsAsync,
+	SetPermission = function(player: Player, permission: unknown, rank: unknown): string?
+		if not table.find(GangRules.Ranks, rank :: any) or typeof(permission) ~= "string" then
+			return nil
+		end
+		return manageAsync(player, function(gang)
+			return GangRules.setPermission(
+				gang,
+				player.UserId,
+				permission :: GangRules.Permission,
+				rank :: GangRules.Rank
+			)
+		end)
+	end,
 	Deposit = function(player: Player, amount: unknown): string?
 		return transferAsync(player, amount, 1)
 	end,
@@ -484,6 +607,11 @@ function Module:HandleRequestAsync(
 		getConfig().Notify(player, message)
 	end
 	send(player)
+end
+
+-- Shows the player a page that works while they stay within distance of the position.
+function Module:OpenPage(player: Player, page: string, position: Vector3, distance: number)
+	GangNetwork.Opened:FireClient(player, page, position, distance)
 end
 
 -- Looks up the gang of a player whose save just loaded, and finishes what was under way.

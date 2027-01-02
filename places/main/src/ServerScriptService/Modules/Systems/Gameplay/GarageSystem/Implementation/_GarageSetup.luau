@@ -69,6 +69,18 @@ local function findCarSpot(near: Vector3): CFrame?
 			return ParkingStalls.find(kiosk.Parent, near)
 		end
 	end
+	for _, shutter in InteractionServerService:GetTargets("GangGarage") do
+		local frame = shutter:GetAttribute("CarSpot")
+		if shutter:GetPivot().Position == near and typeof(frame) == "CFrame" then
+			-- Whoever asks may stand in the first place.
+			for _, distance in { 0, 10 } do
+				local spot = frame * CFrame.new(0, 0, -distance)
+				if ParkingStalls.isFree(spot) then
+					return spot
+				end
+			end
+		end
+	end
 	return nil
 end
 

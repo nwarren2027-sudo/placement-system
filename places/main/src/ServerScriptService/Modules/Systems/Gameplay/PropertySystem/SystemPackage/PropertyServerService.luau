@@ -8,6 +8,7 @@
 
 const Players = game:GetService("Players")
 
+const PrivateRooms = require("@game/ServerScriptService/Modules/Utilities/PrivateRooms")
 const PropertyNetwork = require("./PropertyNetwork")
 const RateLimiter = require("@game/ServerScriptService/Modules/Utilities/RateLimiter")
 const Reach = require("@game/ServerScriptService/Modules/Utilities/Reach")
@@ -61,8 +62,8 @@ export type Config = {
 	-- Called after any of the player's deeds changes.
 	OnChanged: (player: Player) -> (),
 }
-export type Home = { Owner: Player, Id: string, Model: Model, Entrance: CFrame }
-type Stay = { Home: Home, ReturnTo: CFrame }
+-- Its owner is the Player.
+export type Home = PrivateRooms.Place
 
 const VISIT_DISTANCE = 16
 const MAX_KEYS = 20
@@ -73,9 +74,7 @@ local Module = {}
 local config = nil :: Config?
 local residents = {} :: { [number]: Player? }
 local visits = {} :: { [Player]: { Id: string, Position: Vector3 }? }
-local homes = {} :: { Home }
-local guests = {} :: { [Player]: Stay? }
-local moving = {} :: { [Player]: boolean? }
+local rooms = nil :: PrivateRooms.PrivateRooms?
 local limiter = RateLimiter.new(10)
 
 local function getConfig(): Config
@@ -83,6 +82,10 @@ local function getConfig(): Config
 		error("PropertyServerService:Configure must be called first")
 	end
 	return config
+end
+
+local function getRooms(): PrivateRooms.PrivateRooms
+	return rooms :: PrivateRooms.PrivateRooms
 end
 
 local function getDeed(player: Player, propertyId: string): Deed?
@@ -104,6 +107,11 @@ end
 ]]
 function Module:Configure(newConfig: Config)
 	config = newConfig
+	rooms = PrivateRooms.new({
+		MoveAsync = newConfig.MoveAsync,
+		RemoveModel = newConfig.RemoveHome,
+		OnStayChanged = newConfig.OnStayChanged,
+	})
 end
 
 -- Sends the player their homes. Call it once their save has loaded.
@@ -160,69 +168,23 @@ local function isAtDoor(player: Player, propertyId: string): boolean
 		and Reach.isNear(player, visit.Position, VISIT_DISTANCE)
 end
 
--- One move at a time, so that being sent out never loses a race with coming in.
-local function moveAsync(player: Player, frame: CFrame)
-	while moving[player] do
-		task.wait()
-	end
-	moving[player] = true
-	getConfig().MoveAsync(player, frame)
-	moving[player] = nil
-end
-
-local function removeIfEmpty(home: Home)
-	for _, stay in guests do
-		if stay and stay.Home == home then
-			return
-		end
-	end
-	local index = table.find(homes, home)
-	if index then
-		table.remove(homes, index)
-		getConfig().RemoveHome(home.Model)
-	end
-end
-
-local function findHome(owner: Player, propertyId: string): Home?
-	for _, home in homes do
-		if home.Owner == owner and home.Id == propertyId then
-			return home
-		end
-	end
-	return nil
-end
-
-local function setStay(player: Player, stay: Stay?)
-	guests[player] = stay
-	getConfig().OnStayChanged(player, stay and stay.Home)
-end
-
 -- The home the player is in and its deed, if it is their own.
 function Module:GetOwnHome(player: Player): (Home?, Deed?)
-	local stay = guests[player]
-	if not stay or stay.Home.Owner ~= player then
+	local home = getRooms():GetPlace(player)
+	if not home or home.Owner ~= player then
 		return nil, nil
 	end
-	return stay.Home, getDeed(player, stay.Home.Id)
+	return home, getDeed(player, home.Id)
 end
 
--- The home goes only once its last guest has left it, or the floor would drop from under them.
 function Module:Leave(player: Player)
-	local stay = guests[player]
-	if not stay then
-		return
-	end
-	setStay(player, nil)
-	task.spawn(function()
-		moveAsync(player, stay.ReturnTo)
-		removeIfEmpty(stay.Home)
-	end)
+	getRooms():Leave(player)
 end
 
 -- Sends out everyone who may no longer be in this home.
 local function sendOut(owner: Player, propertyId: string)
-	for guest, stay in guests :: any do
-		local isHere = stay.Home.Owner == owner and stay.Home.Id == propertyId
+	for guest, home in getRooms():GetGuests() do
+		local isHere = home.Owner == owner and home.Id == propertyId
 		if isHere and not canEnter(guest, owner, propertyId) then
 			Module:Leave(guest)
 			getConfig().Notify(guest, `{owner.DisplayName} closed their home.`)
@@ -240,26 +202,22 @@ function Module:Enter(player: Player, propertyId: string, ownerId: number): (boo
 	if not visit or not isAtDoor(player, propertyId) then
 		return false, TOO_FAR
 	end
-	if not owner or moving[player] or guests[player] then
+	if not owner or getRooms():IsBusy(player) then
 		return false, nil
 	end
 	if not canEnter(player, owner, propertyId) then
 		return false, "It's locked. Ask the owner for a key."
 	end
-	local home = findHome(owner, propertyId)
+	local home = getRooms():Find(owner, propertyId)
 	if not home then
 		local deed = getDeed(owner, propertyId) :: Deed
 		local model, entrance = settings.CreateHome(owner, propertyId, deed, visit.Position)
 		if not model or not entrance then
 			return false, "This home isn't ready yet."
 		end
-		local newHome = { Owner = owner, Id = propertyId, Model = model, Entrance = entrance }
-		table.insert(homes, newHome)
-		home = newHome
+		home = { Owner = owner, Id = propertyId, Model = model, Entrance = entrance }
 	end
-	const HOME = home :: Home
-	setStay(player, { Home = HOME, ReturnTo = (player.Character :: Model):GetPivot() })
-	task.spawn(moveAsync, player, HOME.Entrance)
+	getRooms():Enter(player, home :: Home)
 	return true, nil
 end
 
@@ -386,11 +344,7 @@ end
 
 -- The player is no longer where they were: they died, or left the game.
 function Module:Forget(player: Player)
-	local stay = guests[player]
-	if stay then
-		setStay(player, nil)
-		removeIfEmpty(stay.Home)
-	end
+	getRooms():Forget(player)
 end
 
 -- Closes the player's homes, sending out whoever is visiting.
@@ -398,8 +352,8 @@ function Module:Release(player: Player)
 	residents[player.UserId] = nil
 	visits[player] = nil
 	Module:Forget(player)
-	for guest, stay in guests :: any do
-		if stay.Home.Owner == player then
+	for guest, home in getRooms():GetGuests() do
+		if home.Owner == player then
 			Module:Leave(guest)
 			getConfig().Notify(guest, `{player.DisplayName} left, so their home closed.`)
 		end
@@ -412,7 +366,7 @@ function Module:Start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		Module:Release(player)
-		moving[player] = nil
+		getRooms():Release(player)
 	end)
 	local function observe(player: Player)
 		player.CharacterAdded:Connect(function()
