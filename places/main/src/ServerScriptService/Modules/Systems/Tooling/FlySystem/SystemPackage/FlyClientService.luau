@@ -101,6 +101,11 @@ function Module:Enable()
 		if flight then
 			Module:Stop()
 		else
+			local _, humanoid = getCharacter()
+			if humanoid then
+				-- Otherwise the seat would bring its car along.
+				humanoid.Sit = false
+			end
 			flight = RunService.PreSimulation:Connect(fly)
 		end
 	end)

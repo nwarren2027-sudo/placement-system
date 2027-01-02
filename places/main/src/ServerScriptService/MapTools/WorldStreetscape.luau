@@ -234,4 +234,41 @@ function Module.buildPowerLines(
 	end
 end
 
+--[[
+	Takes out the trees, lamps, and poles that stand under a raised highway and are tall
+	enough to come up through it. Run it after every district is furnished. Returns how
+	many it removed.
+]]
+function Module.clearHighways(root: Instance): number
+	const RAISED_Y = 20
+	local decks = {}
+	for _, part in (root :: any).Transport:GetDescendants() do
+		if part:IsA("BasePart") and part.Name == "Road" and part.Position.Y > RAISED_Y then
+			table.insert(decks, part)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = decks
+	local removed = 0
+	for _, folder in (root :: any).Districts:GetDescendants() do
+		if folder.Name ~= "Streetscape" and folder.Name ~= "PowerLines" then
+			continue
+		end
+		for _, model in folder:GetChildren() do
+			if not model:IsA("Model") then
+				continue
+			end
+			local foot = model:GetPivot().Position
+			local frame, size = model:GetBoundingBox()
+			local height = frame.Position.Y + size.Y / 2 - foot.Y
+			if workspace:Raycast(foot, Vector3.yAxis * height, params) then
+				model:Destroy()
+				removed += 1
+			end
+		end
+	end
+	return removed
+end
+
 return Module

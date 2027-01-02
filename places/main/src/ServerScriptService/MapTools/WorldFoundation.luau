@@ -507,6 +507,7 @@ function Module.buildAsync(): Folder
 	WorldBeach.buildAsync(field, network, districts, landmarks, parking)
 	WorldPrison.buildAsync(districts, landmarks)
 	WorldIslands.buildAsync(field, islands, districts, landmarks)
+	WorldStreetscape.clearHighways(root)
 	local vegetation = createFolder("Vegetation", root)
 	buildMangroves(field, vegetation)
 	WorldGroves.buildAsync(field, transport, vegetation)

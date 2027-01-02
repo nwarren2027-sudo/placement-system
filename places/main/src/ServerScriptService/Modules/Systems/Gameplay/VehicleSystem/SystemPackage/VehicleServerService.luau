@@ -1,0 +1,232 @@
+--!strict
+
+const CollectionService = game:GetService("CollectionService")
+const Players = game:GetService("Players")
+const RunService = game:GetService("RunService")
+
+const VehicleBuilder = require("./VehicleBuilder")
+const VehiclePhysics = require("./VehiclePhysics")
+
+export type Config = {
+	GetDefinition: (id: string) -> VehicleBuilder.Definition?,
+	-- The model to build it from, and the model whose wheels to borrow.
+	GetTemplates: (id: string) -> (Model?, Model?),
+}
+type Vehicle = {
+	Car: VehiclePhysics.Car,
+	Params: RaycastParams,
+	DriverSeat: VehicleSeat,
+	Seats: { Seat },
+	-- When an unattended car started rolling to a stop.
+	RollingSince: number,
+}
+
+const TAG = "Vehicle"
+const ID_ATTRIBUTE = "VehicleId"
+const STOPPED_SPEED = 1.5
+const MAX_ROLL_SECONDS = 8
+-- Long enough that the driver's own device sees them seated before the car moves.
+const SIT_SECONDS = 0.25
+const DOOR_GAP = 2.2
+-- Characters are larger than the cars are made for, so riders shrink to fit under the roof.
+-- shortcut: one size for everyone, so a tall hat can still poke out; measure it if it matters.
+const RIDER_SCALE = 0.7
+const PARKING = { Throttle = 0, Steer = 0, IsParking = true }
+
+local Module = {}
+
+local config = nil :: Config?
+local vehicles = {} :: { [Model]: Vehicle }
+
+--[[
+	Sets where cars come from. Call it once, from a setup's Init.
+]]
+function Module:Configure(newConfig: Config)
+	config = newConfig
+end
+
+local function getOccupant(seat: Seat): Player?
+	local humanoid = seat.Occupant
+	return if humanoid then Players:GetPlayerFromCharacter(humanoid.Parent) else nil
+end
+
+-- Puts a player who got out beside the car, on the first side with room.
+local function placeBeside(vehicle: Vehicle, seat: BasePart, character: Model)
+	local chassis = vehicle.Car.Chassis
+	local frame = VehiclePhysics.getLevelFrame(chassis)
+	local place = frame:PointToObjectSpace(seat.Position)
+	local reach = chassis.Size.X / 2 + DOOR_GAP
+	local near = if place.X < 0 then -1 else 1
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = { vehicle.Car.Model, character }
+	params.RespectCanCollide = true
+	local spots = {
+		Vector3.new(near * reach, 2.5, place.Z),
+		Vector3.new(-near * reach, 2.5, place.Z),
+		Vector3.new(0, 2.5, chassis.Size.Z / 2 + DOOR_GAP),
+		Vector3.new(0, 7, 0),
+	}
+	for index, spot in spots do
+		local position = frame:PointToWorldSpace(spot)
+		local isFree = #workspace:GetPartBoundsInBox(
+			CFrame.new(position),
+			Vector3.new(2, 4, 2),
+			params
+		) == 0
+		if isFree or index == #spots then
+			character:PivotTo(CFrame.new(position) * frame.Rotation)
+			return
+		end
+	end
+end
+
+-- Lets a car go once its driver is in place. Any sooner and the seat would pull the car to
+-- the driver, instead of the driver to the car.
+local function letGoAsync(vehicle: Vehicle, driver: Player)
+	task.wait(SIT_SECONDS)
+	local chassis = vehicle.Car.Chassis
+	if chassis:IsDescendantOf(workspace) and getOccupant(vehicle.DriverSeat :: any) == driver then
+		chassis.Anchored = false
+		chassis:SetNetworkOwner(driver)
+	end
+end
+
+local function observeSeat(vehicle: Vehicle, seat: Seat)
+	local lastHumanoid = nil :: Humanoid?
+	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local chassis = vehicle.Car.Chassis
+		local humanoid = seat.Occupant
+		local left = lastHumanoid
+		lastHumanoid = humanoid
+		if seat :: Instance == vehicle.DriverSeat then
+			local driver = getOccupant(seat)
+			if driver then
+				task.spawn(letGoAsync, vehicle, driver)
+			elseif not chassis.Anchored then
+				chassis:SetNetworkOwner(nil)
+				vehicle.RollingSince = os.clock()
+			end
+		end
+		if humanoid and humanoid ~= left then
+			(humanoid.Parent :: Model):ScaleTo(RIDER_SCALE)
+		end
+		if left and left ~= humanoid and left.Health > 0 and left.Parent then
+			(left.Parent :: Model):ScaleTo(1)
+			placeBeside(vehicle, seat, left.Parent :: Model)
+		end
+	end)
+end
+
+--[[
+	Makes a car, parked at a place on the ground with its front toward the frame's look
+	direction. Returns nil when there is no such car.
+]]
+function Module:Spawn(id: string, frame: CFrame): Model?
+	if not config then
+		error("VehicleServerService:Configure must be called first")
+	end
+	local definition = config.GetDefinition(id)
+	local template, wheelSource = config.GetTemplates(id)
+	if not definition or not template or not wheelSource then
+		warn(`[Vehicle] There is no model for {id}`)
+		return nil
+	end
+	local model = VehicleBuilder.build(definition, template, wheelSource)
+	local car = VehiclePhysics.read(model, definition.Handling)
+	if not car then
+		error(`{id} was built without a chassis`)
+	end
+	local vehicle = {
+		Car = car,
+		Params = VehiclePhysics.createParams(car),
+		DriverSeat = model:FindFirstChildWhichIsA("VehicleSeat") :: VehicleSeat,
+		Seats = {},
+		RollingSince = 0,
+	} :: Vehicle
+	for index = 1, #definition.Seats do
+		local seat = model:FindFirstChild(`Seat{index}`) :: Seat
+		table.insert(vehicle.Seats, seat)
+		observeSeat(vehicle, seat)
+	end
+	vehicles[model] = vehicle
+	model.Destroying:Once(function()
+		vehicles[model] = nil
+	end)
+	model:SetAttribute(ID_ATTRIBUTE, id)
+	CollectionService:AddTag(model, TAG)
+	model:PivotTo(frame)
+	model.Parent = workspace
+	return model
+end
+
+--[[
+	Seats the player at the wheel, or in the next free seat. Returns whether there was
+	room.
+]]
+function Module:Enter(player: Player, model: Model): boolean
+	local vehicle = vehicles[model]
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not vehicle or not humanoid or humanoid.Health <= 0 or humanoid.SeatPart then
+		return false
+	end
+	for _, seat in vehicle.Seats do
+		if not seat.Occupant then
+			seat:Sit(humanoid)
+			return true
+		end
+	end
+	return false
+end
+
+function Module:IsOccupied(model: Model): boolean
+	local vehicle = vehicles[model]
+	if vehicle then
+		for _, seat in vehicle.Seats do
+			if seat.Occupant then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Lets everyone out, and parks the car at a place on the ground.
+function Module:Park(model: Model, frame: CFrame)
+	local vehicle = vehicles[model]
+	if not vehicle then
+		return
+	end
+	for _, seat in vehicle.Seats do
+		if seat.Occupant then
+			seat.Occupant.Sit = false
+		end
+	end
+	local chassis = vehicle.Car.Chassis
+	chassis.AssemblyLinearVelocity = Vector3.zero
+	chassis.AssemblyAngularVelocity = Vector3.zero
+	chassis.Anchored = true
+	model:PivotTo(frame)
+end
+
+-- Brakes cars that nobody drives, and fixes them in place once they stop.
+local function stopUnattended(deltaTime: number)
+	for _, vehicle in vehicles do
+		local chassis = vehicle.Car.Chassis
+		if chassis.Anchored or vehicle.DriverSeat.Occupant then
+			continue
+		end
+		local grounded = VehiclePhysics.step(vehicle.Car, PARKING, vehicle.Params, deltaTime)
+		local isStopped = grounded == #vehicle.Car.Wheels
+			and chassis.AssemblyLinearVelocity.Magnitude < STOPPED_SPEED
+		local seconds = os.clock() - vehicle.RollingSince
+		if (isStopped and seconds > 0.5) or seconds > MAX_ROLL_SECONDS then
+			chassis.Anchored = true
+		end
+	end
+end
+
+function Module:Start()
+	RunService.PreSimulation:Connect(stopUnattended)
+end
+
+return Module
