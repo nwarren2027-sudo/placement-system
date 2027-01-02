@@ -5,7 +5,11 @@
 export type Profile = {
 	Version: number,
 	Currency: { Cash: number, Bank: number },
-	Inventory: { Items: { [string]: number } },
+	Inventory: {
+		Items: { [string]: number },
+		Equipped: { [string]: string },
+		Storage: { [string]: number },
+	},
 	Vehicles: { Owned: { [string]: { Model: string } } },
 	Properties: { Owned: { [string]: { AcquiredAt: number } } },
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
@@ -19,7 +23,7 @@ local Module = {}
 Module.Template = {
 	Version = 1,
 	Currency = { Cash = 0, Bank = 0 },
-	Inventory = { Items = {} },
+	Inventory = { Items = {}, Equipped = {}, Storage = {} },
 	Vehicles = { Owned = {} },
 	Properties = { Owned = {} },
 	Cosmetics = { Owned = {}, Equipped = {} },

@@ -74,7 +74,10 @@ local function showSaveAsync(player: Player)
 			else "NOT kept after Stop (Studio API access is off)"
 		local lines = {}
 		for name, section in data or {} do
-			table.insert(lines, `{name}: {HttpService:JSONEncode(section)}`)
+			-- The bag screen already shows the inventory, and it would fill this view.
+			if name ~= "Inventory" then
+				table.insert(lines, `{name}: {HttpService:JSONEncode(section)}`)
+			end
 		end
 		table.sort(lines)
 		table.insert(lines, 1, `Studio test save, {storage}. Chat: /set Currency.Cash 500`)

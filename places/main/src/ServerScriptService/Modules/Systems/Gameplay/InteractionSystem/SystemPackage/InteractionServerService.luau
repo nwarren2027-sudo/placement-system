@@ -7,6 +7,7 @@ const InteractionNetwork = require("./InteractionNetwork")
 
 export type Definition = {
 	ActionText: string,
+	-- A target's own ObjectText attribute is shown instead when it has one.
 	ObjectText: string,
 	-- In studs, from the middle of the player to the middle of the target.
 	MaxDistance: number,
@@ -31,7 +32,9 @@ local lastUses = {} :: { [Player]: number? }
 
 local function getDefinition(target: Instance): Definition?
 	local kind = target:GetAttribute(KIND_ATTRIBUTE)
-	if typeof(kind) ~= "string" or not CollectionService:HasTag(target, TAG) then
+	-- A destroyed target keeps its tag, and two players can use one in the same frame.
+	local isUsable = target.Parent ~= nil and CollectionService:HasTag(target, TAG)
+	if typeof(kind) ~= "string" or not isUsable then
 		return nil
 	end
 	return definitions[kind]
@@ -63,7 +66,8 @@ local function addPrompt(target: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT_NAME
 	prompt.ActionText = definition.ActionText
-	prompt.ObjectText = definition.ObjectText
+	local ownText = target:GetAttribute("ObjectText")
+	prompt.ObjectText = if typeof(ownText) == "string" then ownText else definition.ObjectText
 	prompt.MaxActivationDistance = definition.MaxDistance
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 	prompt.RequiresLineOfSight = false

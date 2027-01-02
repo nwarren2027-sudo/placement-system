@@ -30,6 +30,7 @@ local function createTarget(kind: string): Part
 	target.Position = Vector3.zero
 	target:SetAttribute("Interaction", kind)
 	CollectionService:AddTag(target, "Interactable")
+	target.Parent = Instance.new("Folder")
 	return target
 end
 
@@ -101,6 +102,25 @@ describe("InteractionServerService", function()
 		InteractionServerService:TryUse(createPlayer(1), createTarget("Unknown"))
 
 		expect(useCount).toBe(0)
+	end)
+
+	it("lets only one player take something that is used up", function()
+		InteractionServerService:Register("Taken", {
+			ActionText = "Take",
+			ObjectText = "Thing",
+			MaxDistance = 10,
+			Use = function(_: any, target: Instance)
+				useCount += 1
+				target:Destroy()
+				return nil
+			end,
+		})
+		local target = createTarget("Taken")
+
+		InteractionServerService:TryUse(createPlayer(1), target)
+		InteractionServerService:TryUse(createPlayer(1), target)
+
+		expect(useCount).toBe(1)
 	end)
 
 	it("ignores repeated uses until a moment has passed", function()
