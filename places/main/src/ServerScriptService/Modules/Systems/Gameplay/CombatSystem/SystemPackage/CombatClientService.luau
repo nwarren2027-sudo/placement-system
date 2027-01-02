@@ -7,17 +7,20 @@ const TweenService = game:GetService("TweenService")
 const UserInputService = game:GetService("UserInputService")
 
 const CombatNetwork = require("./CombatNetwork")
+const CombatTypes = require("./CombatTypes")
 const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const PunchPose = require("./PunchPose")
 
 const ACTION = "Hit"
 const SHOW_DISTANCE = 120
-const FLASH_SECONDS, NUMBER_SECONDS = 0.18, 0.7
+const FLASH_SECONDS, NUMBER_SECONDS, SHOT_SECONDS = 0.18, 0.7, 0.16
+const SHOT_WIDTH = 0.22
+const ARMOR_COLOR = Color3.fromRGB(126, 200, 240)
 
 local Module = {}
 
 local me = Players.LocalPlayer
-local getSeconds = nil :: (() -> number)?
+local getAttack = nil :: ((character: Model) -> CombatTypes.Attack)?
 local nextSwingAt = 0
 local sounds = {} :: { [string]: Sound }
 
@@ -42,11 +45,36 @@ local function playSound(name: string, character: Model)
 end
 
 local function showSwing(character: Model)
-	PunchPose.play(character)
-	playSound("Swing", character)
+	if getAttack then
+		local attack = getAttack(character)
+		PunchPose.play(character, attack.Style, attack.Windup)
+		playSound(attack.Sound, character)
+	end
 end
 
-local function showHit(character: Model, damage: number)
+local function showShot(character: Model, finish: Vector3, color: Color3)
+	local tool = character:FindFirstChildOfClass("Tool")
+	local handle = tool and tool:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then
+		return
+	end
+	local start = (handle.CFrame * CFrame.new(0, 0.3, -handle.Size.Z / 2)).Position
+	local beam = Instance.new("Part")
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.CastShadow = false
+	beam.Material = Enum.Material.Neon
+	beam.Color = color
+	beam.Size = Vector3.new(SHOT_WIDTH, SHOT_WIDTH, (finish - start).Magnitude)
+	beam.CFrame = CFrame.lookAt(start:Lerp(finish, 0.5), finish)
+	beam.Parent = workspace
+	TweenService:Create(beam, TweenInfo.new(SHOT_SECONDS), { Transparency = 1 }):Play()
+	task.delay(SHOT_SECONDS, beam.Destroy, beam)
+end
+
+local function showHit(character: Model, damage: number, isBlocked: boolean)
 	playSound("Hit", character)
 	local flash = Instance.new("Highlight")
 	flash.FillColor = Color3.new(1, 1, 1)
@@ -67,7 +95,7 @@ local function showHit(character: Model, damage: number)
 		Text = `-{damage}`,
 		Size = UDim2.fromScale(1, 1),
 		TextSize = 26,
-		TextColor3 = Panel.MoneyColor,
+		TextColor3 = if isBlocked then ARMOR_COLOR else Panel.MoneyColor,
 		TextStrokeTransparency = 0.2,
 		Font = Panel.BoldFont,
 	}, gui)
@@ -79,26 +107,45 @@ local function showHit(character: Model, damage: number)
 	task.delay(NUMBER_SECONDS, gui.Destroy, gui)
 end
 
-local function onSwing(_: string, state: Enum.UserInputState)
+-- Turns to where the camera looks, which is where a shot goes.
+local function aim(character: Model): Vector3?
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local look = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if not root or not root:IsA("BasePart") or look.Magnitude < 0.01 then
+		return nil
+	end
+	root.CFrame = CFrame.lookAlong(root.Position, look)
+	return look.Unit
+end
+
+-- Swings, if the player can right now.
+function Module:Swing()
 	local character = me.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if
-		state ~= Enum.UserInputState.Begin
-		or not character
+		not character
 		or not humanoid
 		or humanoid.Health <= 0
 		or humanoid.SeatPart
 		or humanoid.PlatformStand
 		or Panel.isAnyOpen()
-		or not getSeconds
+		or not getAttack
 		or os.clock() < nextSwingAt
 	then
-		return Enum.ContextActionResult.Pass
+		return
 	end
-	nextSwingAt = os.clock() + getSeconds()
+	local attack = getAttack(character)
+	nextSwingAt = os.clock() + attack.Seconds
+	local direction = if attack.Beam then aim(character) else nil
 	-- Shown at once. The server decides what it hits.
 	showSwing(character)
-	CombatNetwork.Swing:FireServer()
+	CombatNetwork.Swing:FireServer(direction)
+end
+
+local function onSwing(_: string, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		Module:Swing()
+	end
 	return Enum.ContextActionResult.Pass
 end
 
@@ -115,12 +162,15 @@ local function placeTouchButtonAsync()
 end
 
 --[[
-	Turns on hitting (Q, right trigger, or the fist button) for this player. getSwingSeconds
-	is the time from one swing to the next with what they hold.
+	Turns on hitting (Q, right trigger, or the fist button) for this player. findAttack
+	tells what a character swings with, and soundIds has a sound for each attack and Hit.
 ]]
-function Module:Enable(getSwingSeconds: () -> number, soundIds: { Swing: string, Hit: string })
-	getSeconds = getSwingSeconds
-	for name, id in soundIds :: { [string]: string } do
+function Module:Enable(
+	findAttack: (character: Model) -> CombatTypes.Attack,
+	soundIds: { [string]: string }
+)
+	getAttack = findAttack
+	for name, id in soundIds do
 		local sound = Instance.new("Sound")
 		sound.Name = `Combat{name}`
 		sound.SoundId = id
@@ -140,9 +190,16 @@ function Module:Enable(getSwingSeconds: () -> number, soundIds: { Swing: string,
 			showSwing(character)
 		end
 	end)
-	CombatNetwork.Struck.OnClientEvent:Connect(function(character: Model?, damage: number)
+	CombatNetwork.Struck.OnClientEvent:Connect(
+		function(character: Model?, damage: number, isBlocked)
+			if character and isNear(character) then
+				showHit(character, damage, isBlocked)
+			end
+		end
+	)
+	CombatNetwork.Shot.OnClientEvent:Connect(function(character: Model?, finish, color)
 		if character and isNear(character) then
-			showHit(character, damage)
+			showShot(character, finish, color)
 		end
 	end)
 end

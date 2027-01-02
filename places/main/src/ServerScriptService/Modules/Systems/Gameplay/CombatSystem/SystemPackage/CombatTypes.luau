@@ -10,6 +10,11 @@ export type Attack = {
 	Reach: number,
 	-- How wide in front of the attacker it lands, in degrees.
 	Arc: number,
+	Style: "Punch" | "Swing" | "Shoot",
+	-- Which of the client's sounds it makes.
+	Sound: string,
+	-- The color of its shot, for an attack that is aimed from a distance.
+	Beam: Color3?,
 }
 
 return {}

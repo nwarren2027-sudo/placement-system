@@ -43,10 +43,12 @@ describe("InventoryServerService", function()
 				Items = {
 					Apple = { Name = "Apple", MaxStack = 5 },
 					Paint = { Name = "Paint", MaxStack = 5, IsContraband = true },
+					Bat = { Name = "Bat", MaxStack = 9, EquipSlot = "Hands", IsGear = true },
 					Sack = { Name = "Sack", MaxStack = 1, EquipSlot = "Back", ExtraSlots = 2 },
 				},
 				BagSlots = 2,
 				StorageSlots = 1,
+				Gear = 2,
 			},
 			GetExtraStorage = function(player)
 				return if player.HasHome then 1 else 0
@@ -197,6 +199,30 @@ describe("InventoryServerService", function()
 		)
 		expect(inventories[first].Items).toEqual({ Apple = 4 })
 		expect(inventories[second].Items).toEqual({ Sack = 2 })
+	end)
+
+	it("limits how much gear is carried, however it comes", function()
+		local player, friend = createPlayer({ Bat = 2 }), createPlayer({ Bat = 1, Apple = 1 }, 5)
+		inventories[player].Storage = { Bat = 1 }
+		InventoryServerService:OpenStorage(player, Vector3.zero)
+
+		local accepted = {}
+		for name, wasAccepted in
+			{
+				Add = InventoryServerService:Add(player, "Bat", 1),
+				Take = InventoryServerService:Take(player, "Bat", 1),
+				Gift = InventoryServerService:Transfer(friend, player, "Bat", 1),
+				Swap = InventoryServerService:Exchange(player, {}, friend, { Bat = 1 }),
+			}
+		do
+			if wasAccepted then
+				table.insert(accepted, name)
+			end
+		end
+
+		expect(accepted).toEqual({})
+		expect(inventories[player].Items).toEqual({ Bat = 2 })
+		expect((InventoryServerService:Transfer(player, friend, "Bat", 1))).toBe(true)
 	end)
 
 	it("keeps contraband out of storage", function()

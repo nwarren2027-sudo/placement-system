@@ -16,7 +16,7 @@ const DESIGN_HEIGHT = 420
 const MIN_SCALE, MAX_SCALE = 0.9, 1.5
 const BUTTON_SIZE = 56
 -- The minimap column has to end above Roblox's jump button and the ones around it.
-const COLUMN_HEIGHT, TOUCH_CONTROLS_HEIGHT = 204, 140
+const COLUMN_HEIGHT, TOUCH_CONTROLS_HEIGHT = 226, 140
 
 export type Button = {
 	Name: string,

@@ -9,11 +9,15 @@ export type Item = {
 	ExtraSlots: number?,
 	-- Too risky for anyone to keep for the player, so it has to stay in the bag.
 	IsContraband: boolean?,
+	-- Counts toward how much gear fits on one person.
+	IsGear: boolean?,
 }
 export type Limits = {
 	Items: { [string]: Item? },
 	BagSlots: number,
 	StorageSlots: number,
+	-- How many pieces of gear one person can carry. Storage holds the rest.
+	Gear: number?,
 }
 -- Equipped items stay counted in Items. Equipped maps an equipment slot to an item id.
 export type Inventory = {
@@ -45,6 +49,17 @@ function Module.getBagSlots(inventory: Inventory, limits: Limits): number
 	return slots
 end
 
+local function countGear(items: { [string]: number? }, limits: Limits): number
+	local count = 0
+	for id, amount in items do
+		local item = limits.Items[id]
+		if item and item.IsGear and amount then
+			count += amount
+		end
+	end
+	return count
+end
+
 -- The change is allowed when it fits, or when it makes an already overfull space no worse. A
 -- lowered limit must not stop players from emptying what they have.
 local function getProblem(before: Inventory, after: Inventory, limits: Limits): string?
@@ -59,6 +74,11 @@ local function getProblem(before: Inventory, after: Inventory, limits: Limits): 
 	end
 	if storageAfter > math.max(0, storageBefore) then
 		return "Not enough room in storage."
+	end
+	local gearAfter = countGear(after.Items, limits)
+	local gearLimit = limits.Gear or math.huge
+	if gearAfter > math.max(gearLimit, countGear(before.Items, limits)) then
+		return `Only {gearLimit} pieces of gear fit in a bag. Store or drop one first.`
 	end
 	return nil
 end

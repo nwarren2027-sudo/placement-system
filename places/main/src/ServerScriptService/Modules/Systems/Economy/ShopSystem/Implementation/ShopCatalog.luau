@@ -16,6 +16,17 @@ const RESTAURANT: Prices = { WaterBottle = 5, Cola = 6, CakeSlice = 8, Burger = 
 const PIZZERIA: Prices = { WaterBottle = 5, Cola = 6, PizzaSlice = 8, CakeSlice = 8 }
 const CLOTHING: Prices = { Backpack = 220 }
 
+const GEAR: Prices = {
+	Skillet = 120,
+	Backpack = 240,
+	Slugger = 450,
+	FloatVest = 600,
+	PaintBlaster = 1800,
+	StarMallet = 2400,
+	GuardVest = 3800,
+	RetroZapper = 4500,
+}
+
 local Module = {}
 
 -- The usual prices by item, for each building on the map that sells something. Buildings not listed are
@@ -41,6 +52,7 @@ Module.Shops = {
 	["The Waffle Counter"] = RESTAURANT,
 	["Tony's Slice House"] = PIZZERIA,
 	["Coastline Clothing"] = CLOTHING,
+	["Harbor Outfitters"] = GEAR,
 	["Second Wave Thrift"] = CLOTHING,
 } :: { [string]: Prices? }
 

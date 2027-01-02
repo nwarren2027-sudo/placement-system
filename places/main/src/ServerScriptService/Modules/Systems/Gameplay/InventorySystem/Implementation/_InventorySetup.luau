@@ -22,6 +22,7 @@ function Module:Init()
 			Items = ItemCatalog.Items :: any,
 			BagSlots = ItemCatalog.BagSlots,
 			StorageSlots = ItemCatalog.StorageSlots,
+			Gear = ItemCatalog.GearLimit,
 		},
 		-- Homes set this.
 		GetExtraStorage = function(player)

@@ -11,6 +11,9 @@ const DataServerService = require(
 const InteractionServerService = require(
 	"@game/ServerScriptService/Modules/Systems/Gameplay/InteractionSystem/SystemPackage/InteractionServerService"
 )
+const InventoryServerService = require(
+	"@game/ServerScriptService/Modules/Systems/Gameplay/InventorySystem/SystemPackage/InventoryServerService"
+)
 const JobProps =
 	require("@game/ServerScriptService/Modules/Systems/Gameplay/JobSystem/Implementation/JobProps")
 
@@ -19,7 +22,29 @@ const REST_SECONDS = 5
 -- From the ground to the middle of someone standing on it.
 const STAND_HEIGHT = 3
 
+const ARMOR_SECONDS = 1
+
 local Module = {}
+
+local function getEquipped(player: Player, slot: string): string
+	local data = DataServerService:GetData(player)
+	return data and (data.Inventory.Equipped :: { [string]: string? })[slot] or ""
+end
+
+-- For the player's screen.
+local function showArmor(player: Player)
+	player:SetAttribute("MaxArmor", CombatCatalog.Armor[getEquipped(player, "Body")] or 0)
+	player:SetAttribute("Armor", CombatServerService:GetArmor(player))
+end
+
+local function watchArmorAsync()
+	while true do
+		for _, player in Players:GetPlayers() do
+			showArmor(player)
+		end
+		task.wait(ARMOR_SECONDS)
+	end
+end
 
 local function getTargets(): { Model }
 	local targets = CollectionService:GetTagged(TARGET_TAG) :: { any }
@@ -70,8 +95,11 @@ end
 
 function Module:Init()
 	CombatServerService:Configure({
-		GetAttack = function()
-			return CombatCatalog.Fists
+		GetAttack = function(player)
+			return CombatCatalog.Attacks[getEquipped(player, "Hands")] or CombatCatalog.Fists
+		end,
+		GetArmor = function(player)
+			return CombatCatalog.Armor[getEquipped(player, "Body")] or 0
 		end,
 		GetTargets = getTargets,
 		GetPlayer = function(character)
@@ -87,6 +115,10 @@ function Module:Init()
 			InteractionServerService:Notify(player, message)
 		end,
 	})
+	CombatServerService:ObserveHit(function(hit)
+		showArmor(hit.Victim)
+	end)
+	InventoryServerService:ObserveEquipment(showArmor)
 	InteractionServerService:Register("CombatHelp", {
 		ActionText = "Learn to fight",
 		ObjectText = "Practice partner",
@@ -102,6 +134,7 @@ function Module:Init()
 end
 
 function Module:Start()
+	task.spawn(watchArmorAsync)
 	for _, partner in CombatCatalog.Partners do
 		task.spawn(placePartnerAsync, partner)
 	end

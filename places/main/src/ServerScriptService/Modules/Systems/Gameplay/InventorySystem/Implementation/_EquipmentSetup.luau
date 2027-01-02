@@ -7,7 +7,6 @@ const ItemCatalog = require("./ItemCatalog")
 const ItemModels = require("./ItemModels")
 
 const SHOWN_NAME = "EquippedItem"
-const BACK_OFFSET = CFrame.new(0, 0.05, 0.75)
 
 local Module = {}
 
@@ -30,6 +29,7 @@ local function showInHands(id: string, character: Model)
 	local look = (ItemCatalog.Items[id] :: ItemCatalog.Item).Look
 	local tool = Instance.new("Tool")
 	tool.Name = SHOWN_NAME
+	tool:SetAttribute("Item", id)
 	tool.CanBeDropped = false
 	tool.Grip = look.Hold or CFrame.identity
 	local handle = ItemModels.create(id)
@@ -41,7 +41,7 @@ local function showInHands(id: string, character: Model)
 	tool.Parent = character
 end
 
-local function showOnBack(id: string, character: Model)
+local function showOnTorso(id: string, character: Model)
 	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
 	if not torso or not torso:IsA("BasePart") then
 		return
@@ -49,7 +49,7 @@ local function showOnBack(id: string, character: Model)
 	local look = (ItemCatalog.Items[id] :: ItemCatalog.Item).Look
 	local part = ItemModels.create(id)
 	part.Name = SHOWN_NAME
-	part.CFrame = torso.CFrame * BACK_OFFSET * (look.Hold or CFrame.identity)
+	part.CFrame = torso.CFrame * (look.Hold or CFrame.identity)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = torso
 	weld.Part1 = part
@@ -57,7 +57,7 @@ local function showOnBack(id: string, character: Model)
 	part.Parent = character
 end
 
-const SHOW = { Hands = showInHands, Back = showOnBack } :: {
+const SHOW = { Hands = showInHands, Back = showOnTorso, Body = showOnTorso } :: {
 	[string]: (id: string, character: Model) -> (),
 }
 

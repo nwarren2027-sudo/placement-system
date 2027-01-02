@@ -1,7 +1,7 @@
 --!strict
 
 --[[
-	Fights. A client only says that it swings: the server works out who is in front, if
+	Fights. A client only says that it swings, and which way: the server works out who is in front, if
 	they may be hurt, and for how much. Nobody can be hurt in a safe place, right after
 	they arrive, with fights turned off, or again and again by the same player.
 ]]
@@ -14,6 +14,8 @@ const CombatTypes = require("./CombatTypes")
 export type Config = {
 	-- What the player swings with right now.
 	GetAttack: (player: Player) -> CombatTypes.Attack,
+	-- How much damage what the player wears takes for them in one fight.
+	GetArmor: (player: Player) -> number,
 	-- Every character that can be hit.
 	GetTargets: () -> { Model },
 	-- Whose character it is, or nil for one that belongs to nobody.
@@ -28,13 +30,16 @@ type Fighter = {
 	NextSwingAt: number,
 	ShieldEndsAt: number,
 	FoughtAt: number,
+	-- What their armor has taken in this fight.
+	ArmorLost: number,
 	-- Who can't be hurt by this player for now, and until when.
 	Spared: { [Player]: number? },
 }
 
 -- Swings that arrive bunched up by a slow connection still count.
 const SWING_SLACK = 0.1
-const MAX_HEIGHT_GAP = 5
+-- Up close, and for each stud of distance.
+const MAX_HEIGHT_GAP, HEIGHT_PER_STUD = 5, 0.4
 const SHIELD_SECONDS = 15
 const SPARED_SECONDS = 180
 -- Turning fights off in the middle of one doesn't end it.
@@ -65,7 +70,8 @@ end
 local function getFighter(player: Player): Fighter
 	local fighter = fighters[player]
 	if not fighter then
-		fighter = { NextSwingAt = 0, ShieldEndsAt = 0, FoughtAt = -math.huge, Spared = {} }
+		fighter =
+			{ NextSwingAt = 0, ShieldEndsAt = 0, FoughtAt = -math.huge, ArmorLost = 0, Spared = {} }
 		fighters[player] = fighter
 	end
 	return fighter :: Fighter
@@ -78,6 +84,13 @@ end
 
 function Module:IsFighting(player: Player): boolean
 	return os.clock() - getFighter(player).FoughtAt < FIGHT_SECONDS
+end
+
+-- How much damage the player's armor can still take. It is whole again after a fight.
+function Module:GetArmor(player: Player): number
+	local whole = getConfig().GetArmor(player)
+	local lost = if Module:IsFighting(player) then getFighter(player).ArmorLost else 0
+	return math.max(whole - lost, 0)
 end
 
 local function isPeaceful(player: Player): boolean
@@ -103,11 +116,12 @@ local function getProtection(attacker: Player, victim: Player, from: Vector3, to
 	return nil
 end
 
-local function isInTheWay(from: Vector3, to: Vector3, ignored: { Instance }): boolean
+local function getObstacle(from: Vector3, to: Vector3, ignored: { Instance }): Vector3?
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = ignored
 	params.RespectCanCollide = true
-	return workspace:Raycast(from, to - from, params) ~= nil
+	local result = workspace:Raycast(from, to - from, params)
+	return result and result.Position
 end
 
 local function getBody(character: Model): (Humanoid?, BasePart?)
@@ -119,11 +133,15 @@ local function getBody(character: Model): (Humanoid?, BasePart?)
 	return nil, nil
 end
 
--- The closest character in front of this one, within the attack's reach.
-local function findVictim(attacker: Model, root: BasePart, attack: CombatTypes.Attack): Model?
+-- The closest character that way from this one, within the attack's reach.
+local function findVictim(
+	attacker: Model,
+	root: BasePart,
+	look: Vector3,
+	attack: CombatTypes.Attack
+): Model?
 	local targets = getConfig().GetTargets()
 	local best, bestDistance = nil :: Model?, attack.Reach
-	local look = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
 	for _, character in targets do
 		local _, body = getBody(character)
 		if character == attacker or not body then
@@ -136,9 +154,9 @@ local function findVictim(attacker: Model, root: BasePart, attack: CombatTypes.A
 			or flat.Unit:Dot(look) >= math.cos(math.rad(attack.Arc / 2))
 		if
 			flat.Magnitude <= bestDistance
-			and math.abs(offset.Y) <= MAX_HEIGHT_GAP
+			and math.abs(offset.Y) <= math.max(MAX_HEIGHT_GAP, flat.Magnitude * HEIGHT_PER_STUD)
 			and isInFront
-			and not isInTheWay(root.Position, body.Position, targets :: any)
+			and not getObstacle(root.Position, body.Position, targets :: any)
 		then
 			best, bestDistance = character, flat.Magnitude
 		end
@@ -154,13 +172,44 @@ local function startFighting(player: Player, other: Player)
 			`👊 You're in a fight with {other.DisplayName}. You can turn fights off in Settings.`
 		)
 	end
+	if not Module:IsFighting(player) then
+		fighter.ArmorLost = 0
+	end
 	fighter.FoughtAt = os.clock()
 end
 
-local function land(player: Player, character: Model, attack: CombatTypes.Attack)
+-- Everyone sees where a shot goes, hit or miss.
+local function showShot(
+	character: Model,
+	root: BasePart,
+	look: Vector3,
+	attack: CombatTypes.Attack,
+	victim: Model?
+)
+	local from = root.Position
+	local finish = from + look * attack.Reach
+	if victim then
+		finish = victim:GetPivot().Position
+	else
+		finish = getObstacle(from, finish, getConfig().GetTargets() :: any) or finish
+	end
+	CombatNetwork.Shot:FireAllClients(character, finish, attack.Beam)
+end
+
+local function land(player: Player, character: Model, attack: CombatTypes.Attack, aim: Vector3?)
 	local _, root = getBody(character)
-	local victimCharacter = root and findVictim(character, root, attack)
-	if player.Character ~= character or not root or not victimCharacter then
+	if player.Character ~= character or not root then
+		return
+	end
+	local look = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	if attack.Beam and aim then
+		look = aim
+	end
+	local victimCharacter = findVictim(character, root, look, attack)
+	if attack.Beam then
+		showShot(character, root, look, attack, victimCharacter)
+	end
+	if not victimCharacter then
 		return
 	end
 	local humanoid, body = getBody(victimCharacter)
@@ -180,10 +229,15 @@ local function land(player: Player, character: Model, attack: CombatTypes.Attack
 		-- Whoever hits back is fair game again.
 		getFighter(victim).Spared[player] = nil
 	end
+	local blocked = if victim then math.min(Module:GetArmor(victim), attack.Damage) else 0
+	if victim then
+		getFighter(victim).ArmorLost += blocked
+	end
 	local before = humanoid.Health
-	humanoid:TakeDamage(attack.Damage)
+	humanoid:TakeDamage(attack.Damage - blocked)
 	local isKnockout = humanoid.Health <= 0
-	CombatNetwork.Struck:FireAllClients(victimCharacter, math.ceil(before - humanoid.Health))
+	local dealt = blocked + before - humanoid.Health
+	CombatNetwork.Struck:FireAllClients(victimCharacter, math.ceil(dealt), blocked > 0)
 	if not victim then
 		return
 	end
@@ -197,8 +251,21 @@ local function land(player: Player, character: Model, attack: CombatTypes.Attack
 	end
 end
 
--- Swings once, if the player is ready to.
-function Module:Swing(player: Player)
+-- A flat direction, or nil for anything that isn't one.
+local function readAim(aim: unknown): Vector3?
+	if typeof(aim) ~= "Vector3" then
+		return nil
+	end
+	local flat = aim * Vector3.new(1, 0, 1)
+	-- NaN and infinity fail this too.
+	if not (flat.Magnitude > 0.01 and flat.Magnitude < 1e6) then
+		return nil
+	end
+	return flat.Unit
+end
+
+-- Swings once, if the player is ready to. Only shots use the aim.
+function Module:Swing(player: Player, aim: unknown)
 	local character = player.Character
 	local humanoid = character and getBody(character)
 	if not character or not humanoid or humanoid.SeatPart or humanoid.PlatformStand then
@@ -211,7 +278,7 @@ function Module:Swing(player: Player)
 	local attack = getConfig().GetAttack(player)
 	fighter.NextSwingAt = math.max(fighter.NextSwingAt, now) + attack.Seconds
 	CombatNetwork.Swung:FireAllClients(character)
-	task.delay(attack.Windup, land, player, character, attack)
+	task.delay(attack.Windup, land, player, character, attack, readAim(aim))
 end
 
 function Module:Release(player: Player)
@@ -222,8 +289,8 @@ function Module:Release(player: Player)
 end
 
 function Module:Start()
-	CombatNetwork.Swing.OnServerEvent:Connect(function(player)
-		Module:Swing(player)
+	CombatNetwork.Swing.OnServerEvent:Connect(function(player, aim)
+		Module:Swing(player, aim)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		Module:Release(player)

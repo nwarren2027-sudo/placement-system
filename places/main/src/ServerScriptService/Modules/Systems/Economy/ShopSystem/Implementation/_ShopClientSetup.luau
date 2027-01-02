@@ -12,7 +12,7 @@ const ShopClientService = require("../SystemPackage/ShopClientService")
 const ShopTypes = require("../SystemPackage/ShopTypes")
 const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatMoney")
 
-const CATEGORIES = { "Food", "Drinks", "Supplies" }
+const CATEGORIES = { "Gear", "Food", "Drinks", "Supplies" }
 
 local Module = {}
 

@@ -62,7 +62,7 @@ local function showSaveAsync(player: Player)
 	local label = Instance.new("TextLabel")
 	-- Between the minimap and the health bars.
 	label.AnchorPoint = Vector2.new(0, 1)
-	label.Position = UDim2.new(0, 8, 1, -110)
+	label.Position = UDim2.new(0, 8, 1, -134)
 	label.Size = UDim2.fromOffset(330, 0)
 	label.AutomaticSize = Enum.AutomaticSize.Y
 	label.BackgroundTransparency = 0.35

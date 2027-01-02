@@ -7,14 +7,14 @@ export type Look = {
 	TextureId: string,
 	Scale: Vector3,
 	Size: Vector3,
-	-- Where the hand grips the item, or how it is turned on the back.
+	-- Where the hand grips the item, or where it sits on the torso.
 	Hold: CFrame?,
 	-- Shines from the item's front while it is held.
 	HasLight: boolean?,
 }
 export type Item = InventoryRules.Item & {
 	Description: string,
-	-- The tab it is under in shops: Food, Drinks, or Supplies. Shops don't sell Goods.
+	-- The tab it is under in shops: Food, Drinks, Supplies, or Gear. Shops don't sell Goods.
 	Category: string,
 	Look: Look,
 }
@@ -23,6 +23,7 @@ local Module = {}
 
 Module.BagSlots = 12
 Module.StorageSlots = 40
+Module.GearLimit = 3
 
 -- The keys are saved in profiles, so never rename or reuse one.
 Module.Items = {
@@ -53,7 +54,7 @@ Module.Items = {
 			TextureId = "rbxassetid://6264206308",
 			Scale = Vector3.one * 0.9,
 			Size = Vector3.new(1.6, 2, 1.1),
-			Hold = CFrame.Angles(0, math.pi, 0),
+			Hold = CFrame.new(0, 0.05, 0.75) * CFrame.Angles(0, math.pi, 0),
 		},
 	},
 	WaterBottle = {
@@ -147,6 +148,112 @@ Module.Items = {
 			TextureId = "rbxassetid://10470600",
 			Scale = Vector3.one * 0.75,
 			Size = Vector3.new(0.45, 0.77, 0.45),
+		},
+	},
+	-- Gear. What it does in a fight is in CombatCatalog.
+	Skillet = {
+		Name = "Iron skillet",
+		Description = "Quick to swing. Breakfast not included.",
+		MaxStack = 1,
+		EquipSlot = "Hands",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://24342877",
+			TextureId = "rbxassetid://24342832",
+			Scale = Vector3.one * 2,
+			Size = Vector3.new(1, 0.8, 3),
+			Hold = CFrame.new(0.15, 0, -1.2, 0, 0, 1, 1, 0, 0, 0, 1, 0),
+		},
+	},
+	Slugger = {
+		Name = "Harbor slugger",
+		Description = "A dockyard league bat with a longer reach.",
+		MaxStack = 1,
+		EquipSlot = "Hands",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://54983181",
+			TextureId = "rbxassetid://54983107",
+			Scale = Vector3.one * 1.5,
+			Size = Vector3.new(0.3, 0.35, 4.25),
+			Hold = CFrame.new(0, 0, -0.9) * CFrame.Angles(math.pi / 2, 0, 0),
+		},
+	},
+	StarMallet = {
+		Name = "Star mallet",
+		Description = "Slow to swing, and nothing hits harder.",
+		MaxStack = 1,
+		EquipSlot = "Hands",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://45021486",
+			TextureId = "rbxassetid://45021124",
+			Scale = Vector3.one * 1,
+			Size = Vector3.new(1.3, 2.3, 6.8),
+			Hold = CFrame.new(0.15, -0.25, -0.5) * CFrame.Angles(math.pi / 2, 0, 0),
+		},
+	},
+	PaintBlaster = {
+		Name = "Paint blaster",
+		Description = "Splashes paint at anyone within 30 studs.",
+		MaxStack = 1,
+		EquipSlot = "Hands",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://678069525",
+			TextureId = "rbxassetid://678068755",
+			Scale = Vector3.one * 0.5,
+			Size = Vector3.new(0.5, 1.4, 1.9),
+			Hold = CFrame.new(0, -0.5, 0.5),
+		},
+	},
+	RetroZapper = {
+		Name = "Retro zapper",
+		Description = "A toy ray that stings from 60 studs away.",
+		MaxStack = 1,
+		EquipSlot = "Hands",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://391833400",
+			TextureId = "rbxassetid://391941220",
+			Scale = Vector3.one * 1.25,
+			Size = Vector3.new(0.75, 1, 1.75),
+			Hold = CFrame.new(0, -0.4, 1),
+		},
+	},
+	FloatVest = {
+		Name = "Float vest",
+		Description = "Foam that soaks up 25 damage in a fight.",
+		MaxStack = 1,
+		EquipSlot = "Body",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://90777913965167",
+			TextureId = "rbxassetid://18257283",
+			Scale = Vector3.one * 1,
+			Size = Vector3.new(2, 1.8, 1.9),
+			Hold = CFrame.new(0, 0.16, 0),
+		},
+	},
+	GuardVest = {
+		Name = "Guard vest",
+		Description = "Padded plates that soak up 50 damage in a fight.",
+		MaxStack = 1,
+		EquipSlot = "Body",
+		Category = "Gear",
+		IsGear = true,
+		Look = {
+			MeshId = "rbxassetid://3533651346",
+			TextureId = "rbxassetid://3533641115",
+			Scale = Vector3.one * 1,
+			Size = Vector3.new(4.6, 2.2, 2),
+			Hold = CFrame.new(0, 0.5, -0.08),
 		},
 	},
 	-- Made-up goods that only the market's contacts deal in.

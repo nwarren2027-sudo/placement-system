@@ -11,7 +11,7 @@ const jest = JestGlobals.jest
 const PACKAGE = game.ServerScriptService.Modules.Systems.Gameplay.CombatSystem.SystemPackage
 jest.mock(PACKAGE.CombatNetwork, function()
 	local remote = { FireAllClients = function() end }
-	return { Swing = remote, Swung = remote, Struck = remote }
+	return { Swing = remote, Swung = remote, Struck = remote, Shot = remote }
 end)
 
 const CombatServerService = require(
@@ -29,6 +29,8 @@ local attacker: any, victim: any
 local safe: boolean
 local peaceful: { [any]: boolean }
 local knockouts: number
+local armor: number
+local attack: any
 
 local function createPlayer(offset: Vector3): any
 	local character = Instance.new("Model")
@@ -69,10 +71,14 @@ describe("CombatServerService", function()
 		jest.useFakeTimers()
 		-- A character looks toward negative Z.
 		attacker, victim = createPlayer(Vector3.zero), createPlayer(Vector3.new(0, 0, -4))
-		safe, peaceful, knockouts = false, {}, 0
+		safe, peaceful, knockouts, armor = false, {}, 0, 0
+		attack = { Damage = DAMAGE, Seconds = SECONDS, Windup = 0.1, Reach = 6, Arc = 90 }
 		CombatServerService:Configure({
 			GetAttack = function()
-				return { Damage = DAMAGE, Seconds = SECONDS, Windup = 0.1, Reach = 6, Arc = 90 }
+				return attack
+			end,
+			GetArmor = function()
+				return armor
 			end,
 			GetTargets = function()
 				return { attacker.Character, victim.Character }
@@ -184,6 +190,37 @@ describe("CombatServerService", function()
 		expect(spared).toBe(100)
 		expect(getHealth(victim)).toBe(100 - DAMAGE)
 		expect(knockouts).toBe(2)
+	end)
+
+	it("lets armor take damage until it is used up, and restores it after the fight", function()
+		armor = 50
+		swing(attacker)
+		local first = getHealth(victim)
+		swing(attacker)
+		local second = getHealth(victim)
+		jest.advanceTimersByTime(30 * 1000)
+		swing(attacker)
+
+		expect(first).toBe(100)
+		expect(second).toBe(100 - (2 * DAMAGE - 50))
+		expect(getHealth(victim)).toBe(second)
+	end)
+
+	it("aims shots, and nothing else, the way the client says", function()
+		local west = Vector3.new(-5, 3, 0)
+		victim.Character.HumanoidRootPart.Position = PLACE + Vector3.new(-4, 0, 0)
+		CombatServerService:Swing(attacker, west)
+		jest.advanceTimersByTime(SECONDS * 1000 + 100)
+		local punched = getHealth(victim)
+		attack.Beam = Color3.new()
+		local aims = { Vector3.new(0 / 0, 0, 0), Vector3.yAxis, "west", west } :: { any }
+		for _, aim in aims do
+			CombatServerService:Swing(attacker, aim)
+			jest.advanceTimersByTime(SECONDS * 1000 + 100)
+		end
+
+		expect(punched).toBe(100)
+		expect(getHealth(victim)).toBe(100 - DAMAGE)
 	end)
 
 	it("doesn't land for someone knocked out in the middle of a swing", function()

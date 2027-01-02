@@ -21,31 +21,38 @@ const LOW_HEALTH = 0.3
 const UPDATE_SECONDS = 1 / 20
 const SIZES = { Small = 0.85, Normal = 1, Large = 1.25 } :: { [string]: number? }
 
+const ROW_HEIGHT = 22
+const ARMOR_COLOR = Color3.fromRGB(126, 200, 240)
+
 local Module = {}
 
 type SetBar = (fraction: number, text: string, color: Color3) -> ()
 
-local function createBar(icon: string, row: number, parent: Instance): SetBar
-	local y = 8 + row * 22
+local function createBar(icon: string, order: number, parent: Instance): (SetBar, Frame)
+	local row = Panel.create("Frame", {
+		Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+	}, parent)
 	Panel.createLabel({
 		Text = icon,
-		Position = UDim2.fromOffset(6, y),
+		Position = UDim2.fromOffset(6, 2),
 		Size = UDim2.fromOffset(20, 18),
 		TextSize = 14,
 		TextWrapped = false,
-	}, parent)
+	}, row)
 	local label = Panel.createLabel({
-		Position = UDim2.fromOffset(28, y),
+		Position = UDim2.fromOffset(28, 2),
 		Size = UDim2.fromOffset(36, 18),
 		TextWrapped = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Panel.BoldFont,
-	}, parent)
+	}, row)
 	local back = Panel.create("Frame", {
-		Position = UDim2.fromOffset(68, y + 4),
+		Position = UDim2.fromOffset(68, 6),
 		Size = UDim2.new(1, -78, 0, 10),
 		BackgroundColor3 = Panel.BorderColor,
-	}, parent)
+	}, row)
 	Panel.create("UICorner", { CornerRadius = UDim.new(0, 3) }, back)
 	local fill = Panel.create("Frame", { Size = UDim2.fromScale(1, 1) }, back)
 	Panel.create("UICorner", { CornerRadius = UDim.new(0, 3) }, fill)
@@ -56,7 +63,8 @@ local function createBar(icon: string, row: number, parent: Instance): SetBar
 		fill.BackgroundColor3 = color
 		label.Text = text
 		label.TextColor3 = if color == Panel.DangerColor then color else Panel.TextColor
-	end
+	end,
+		row
 end
 
 -- A dark box, as everything on the HUD sits in.
@@ -105,8 +113,11 @@ local function showVitalsAsync()
 		{ Corner = Vector2.zero, Offset = Vector2.new(0, 150) }
 	)
 	addBacking(cluster)
-	local setHealth = createBar("❤", 0, cluster)
-	local setStamina = createBar("⚡", 1, cluster)
+	Panel.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, cluster)
+	Panel.create("UIPadding", { PaddingTop = UDim.new(0, 5) }, cluster)
+	local setHealth = createBar("❤", 1, cluster)
+	local setArmor, armorRow = createBar("🛡", 2, cluster)
+	local setStamina = createBar("⚡", 3, cluster)
 	local hurtFrame = createHurtFrame()
 	while true do
 		local character = Players.LocalPlayer.Character
@@ -124,6 +135,12 @@ local function showVitalsAsync()
 			NoticeClientService:Show("❤ Low health. Get away and rest to recover.")
 		end
 		hurtFrame.Enabled = isHurt
+		-- Shown only while the player wears some.
+		local wholeArmor = (Players.LocalPlayer:GetAttribute("MaxArmor") or 0) :: number
+		local armor = (Players.LocalPlayer:GetAttribute("Armor") or 0) :: number
+		armorRow.Visible = wholeArmor > 0
+		setArmor(armor / math.max(wholeArmor, 1), tostring(math.ceil(armor)), ARMOR_COLOR)
+		cluster.Size = UDim2.fromOffset(168, if wholeArmor > 0 then 54 + ROW_HEIGHT else 54)
 		local stamina, isExhausted = MovementClientService:GetStamina()
 		setStamina(
 			stamina,
