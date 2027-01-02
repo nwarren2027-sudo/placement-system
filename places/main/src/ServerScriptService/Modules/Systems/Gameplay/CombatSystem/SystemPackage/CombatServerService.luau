@@ -47,6 +47,8 @@ const FIGHT_SECONDS = 30
 
 local Module = {}
 
+Module.SparedSeconds = SPARED_SECONDS
+
 local config = nil :: Config?
 local fighters = {} :: { [Player]: Fighter? }
 local listeners = {} :: { (hit: Hit) -> () }
@@ -95,6 +97,11 @@ end
 
 local function isPeaceful(player: Player): boolean
 	return getConfig().IsPeaceful(player) and not Module:IsFighting(player)
+end
+
+-- Whether other players can hurt them at all, somewhere that isn't safe.
+function Module:CanBeHurt(player: Player): boolean
+	return not isPeaceful(player) and os.clock() >= getFighter(player).ShieldEndsAt
 end
 
 -- Why this player can't be hurt by the other, or nil when they can.

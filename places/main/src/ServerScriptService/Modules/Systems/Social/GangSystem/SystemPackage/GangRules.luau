@@ -248,6 +248,16 @@ function Module.setLook(
 	return new, nil
 end
 
+-- As much of the amount as fits.
+function Module.addFunds(gang: Gang, amount: number): (Gang?, string?)
+	if gang.IsGone then
+		return nil, NOT_MEMBER
+	end
+	local new = copy(gang)
+	new.Funds = math.min(new.Funds + amount, Module.MaxFunds)
+	return new, nil
+end
+
 -- Lets everyone from this rank up do something that was for other ranks before.
 function Module.setPermission(
 	gang: Gang,

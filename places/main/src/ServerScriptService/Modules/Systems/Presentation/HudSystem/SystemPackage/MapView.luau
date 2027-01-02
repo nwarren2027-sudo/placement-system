@@ -22,6 +22,8 @@ const ROUND_RADIUS = 0.45
 const HIGHWAY_WIDTH, AVENUE_WIDTH = 70, 50
 -- From far away, roads at their real width would be too thin to see.
 const ROAD_WIDENING = 1.35
+-- How much of an area's own color shows, so that it stays behind the roads and icons.
+const AREA_STRENGTH = 0.5
 const COLORS = {
 	Water = Color3.fromRGB(42, 116, 126),
 	Land = Color3.fromRGB(46, 60, 62),
@@ -57,15 +59,20 @@ export type MapView = typeof(setmetatable(
 	MapView
 ))
 
+-- Flat, and small: see SCALE.
+local function setPart(part: Part, size: Vector3, frame: CFrame, color: Color3)
+	part.Anchored = true
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = color
+	part.Size = size * SCALE
+	part.CFrame = frame.Rotation + frame.Position * SCALE
+end
+
 local function drawAsync(data: MapMath.MapData, parent: Instance)
 	local made = 0
 	local function addPart(size: Vector3, frame: CFrame, color: Color3)
 		local part = Instance.new("Part")
-		part.Anchored = true
-		part.Material = Enum.Material.SmoothPlastic
-		part.Color = color
-		part.Size = size * SCALE
-		part.CFrame = frame.Rotation + frame.Position * SCALE
+		setPart(part, size, frame, color)
 		part.Parent = parent
 		made += 1
 		if made % PARTS_PER_FRAME == 0 then
@@ -163,6 +170,26 @@ function MapView.Show(self: MapView, center: Vector2, span: number, heading: num
 	self._Camera.CFrame = CFrame.lookAt(eye, eye - Vector3.yAxis, up)
 	for _, marker in self._Markers do
 		self:_Place(marker :: Marker)
+	end
+end
+
+-- Colors strips of land from MapMath.getStripsAsync. Give the model to recolorArea later.
+function MapView.DrawArea(self: MapView, strips: { { number } }, depth: number): Model
+	local model = Instance.new("Model")
+	for _, strip in strips do
+		local part = Instance.new("Part")
+		local size = Vector3.new(strip[3], 1, depth)
+		-- Over the land, and under its coast and the roads.
+		setPart(part, size, CFrame.new(strip[1], 1, strip[2]), COLORS.Land)
+		part.Parent = model
+	end
+	model.Parent = self.Frame
+	return model
+end
+
+function Module.recolorArea(area: Model, color: Color3)
+	for _, part in area:GetChildren() do
+		(part :: Part).Color = COLORS.Land:Lerp(color, AREA_STRENGTH)
 	end
 end
 

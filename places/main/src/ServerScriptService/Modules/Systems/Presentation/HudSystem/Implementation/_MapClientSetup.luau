@@ -58,6 +58,7 @@ const KIND_SPANS = {
 	[string]: number?,
 }
 const NAME_SPAN = 1300
+const AREA_STEP, AREA_ICON_SPAN = 30, 5200
 -- There are many of these, all alike, so the list shows the nearest one and the map no names.
 const REPEATED_KINDS = {
 	ATM = true,
@@ -150,6 +151,32 @@ local function addLabels(map: MapView.MapView)
 	end
 end
 
+-- Areas that other systems color, such as the neighborhoods that gangs hold.
+local function showAreasAsync(map: MapView.MapView)
+	while #select(2, NavigationClientService:GetAreas()) == 0 do
+		task.wait(1)
+	end
+	local district, first = NavigationClientService:GetAreas()
+	local centers = {}
+	for _, area in first do
+		centers[area.Id] = area.Center
+	end
+	local strips = MapMath.getStripsAsync(data, district, centers, AREA_STEP)
+	local models, icons = {} :: { [string]: Model }, {} :: { [string]: TextLabel }
+	for id in centers do
+		models[id] = map:DrawArea(strips[id], AREA_STEP)
+		icons[id] = createIcon("", 22, 4)
+	end
+	NavigationClientService:ObserveAreas(function()
+		local _, areas = NavigationClientService:GetAreas()
+		for _, area in areas do
+			MapView.recolorArea(models[area.Id], area.Color)
+			icons[area.Id].Text = area.Icon
+			map:SetMarker(icons[area.Id], area.Position, { MaxSpan = AREA_ICON_SPAN })
+		end
+	end)
+end
+
 -- The waypoint's marker in the world itself, as seen on this screen.
 local function showWaypointInWorld()
 	local gui = Panel.create("ScreenGui", {
@@ -198,6 +225,7 @@ end
 local function buildAsync()
 	local map = MapView.new(data)
 	addLabels(map)
+	task.spawn(showAreasAsync, map)
 	local arrow = createIcon("▲", 28, 5)
 	arrow.TextColor3 = Panel.AccentColor
 	arrow.TextStrokeTransparency = 0

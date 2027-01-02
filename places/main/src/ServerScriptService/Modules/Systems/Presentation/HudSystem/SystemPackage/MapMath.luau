@@ -66,6 +66,53 @@ function Module.getAreaName(data: MapData, position: Vector2): string?
 	return nil
 end
 
+--[[
+	Cuts a district up between centers, each place going to the nearest one. Returns strips
+	that run from west to east, as the x and z of their middle and their width.
+]]
+function Module.getStripsAsync(
+	data: MapData,
+	district: string,
+	centers: { [string]: Vector2 },
+	step: number
+): { [string]: { { number } } }
+	local strips = {} :: { [string]: { { number } } }
+	local lowest, highest = Vector2.one * math.huge, Vector2.one * -math.huge
+	for _, entry in data.Districts do
+		if entry.Name == district then
+			-- Past its circle, a district goes on until another one is closer.
+			local middle, reach = Vector2.new(entry.X, entry.Z), Vector2.one * entry.Radius * 1.5
+			lowest, highest = lowest:Min(middle - reach), highest:Max(middle + reach)
+		end
+	end
+	for id in centers do
+		strips[id] = {}
+	end
+	for z = lowest.Y + step / 2, highest.Y, step do
+		local owner, start = nil :: string?, 0
+		for x = lowest.X, highest.X + step, step do
+			local position = Vector2.new(x + step / 2, z)
+			local nearest, nearestDistance = nil :: string?, math.huge
+			if x < highest.X and Module.getAreaName(data, position) == district then
+				for id, center in centers do
+					local distance = (center - position).Magnitude
+					if distance < nearestDistance then
+						nearest, nearestDistance = id, distance
+					end
+				end
+			end
+			if nearest ~= owner then
+				if owner then
+					table.insert(strips[owner], { (start + x) / 2, z, x - start })
+				end
+				owner, start = nearest, x
+			end
+		end
+		task.wait()
+	end
+	return strips
+end
+
 -- Where a position falls on the map, from (0, 0) at its top left to (1, 1).
 function Module.toScreen(view: View, position: Vector2): Vector2
 	local offset = (position - view.Center) / view.Span

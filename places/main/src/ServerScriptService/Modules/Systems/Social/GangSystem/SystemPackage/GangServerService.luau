@@ -67,6 +67,7 @@ local players = {} :: { [Player]: boolean? }
 local invites = {} :: { [Player]: { Invite }? }
 local isBusy = {} :: { [Player]: boolean? }
 local limiter = RateLimiter.new(5)
+local gangListeners = {} :: { (gang: Gang) -> () }
 
 local function getConfig(): Config
 	if not config then
@@ -77,6 +78,11 @@ end
 
 function Module:Configure(newConfig: Config)
 	config = newConfig
+end
+
+-- Runs the listener with each newer version of a gang that this server sees.
+function Module:ObserveGang(listener: (gang: Gang) -> ())
+	table.insert(gangListeners, listener)
 end
 
 local function getGangKey(gangId: string): string
@@ -121,6 +127,9 @@ local function accept(gang: Gang)
 		return
 	end
 	gangs[gang.Id] = gang
+	for _, listener in gangListeners do
+		listener(gang)
+	end
 	local isNeeded = false
 	for player in players do
 		local record = getConfig().GetRecord(player)
@@ -182,6 +191,13 @@ local function changeAsync(
 		task.spawn(GangStore.announceAsync, gangId)
 	end
 	return changed, problem, true
+end
+
+-- Gives a gang money from the game itself. Returns whether it arrived.
+function Module:AddFundsAsync(gangId: string, amount: number): boolean
+	return changeAsync(gangId, function(gang)
+		return GangRules.addFunds(gang, amount)
+	end) ~= nil
 end
 
 -- The part of a transfer's items that goes one way.

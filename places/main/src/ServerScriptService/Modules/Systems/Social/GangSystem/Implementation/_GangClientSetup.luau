@@ -14,6 +14,15 @@ const Panel = require("@game/ServerScriptService/Modules/Utilities/Panel")
 const PhoneClientService = require(
 	"@game/ServerScriptService/Modules/Systems/Presentation/HudSystem/SystemPackage/PhoneClientService"
 )
+const TerritoryCatalog = require(
+	"@game/ServerScriptService/Modules/Systems/Social/TerritorySystem/Implementation/TerritoryCatalog"
+)
+const TerritoryClientService = require(
+	"@game/ServerScriptService/Modules/Systems/Social/TerritorySystem/SystemPackage/TerritoryClientService"
+)
+const TerritoryRules = require(
+	"@game/ServerScriptService/Modules/Systems/Social/TerritorySystem/SystemPackage/TerritoryRules"
+)
 const formatMoney = require("@game/ServerScriptService/Modules/Utilities/formatMoney")
 
 const PANEL_SIZE = Vector2.new(660, 400)
@@ -37,6 +46,7 @@ type Page =
 	"Roster"
 	| "Money"
 	| "Headquarters"
+	| "Territory"
 	| "Look"
 	| "Start"
 	| "Invitations"
@@ -598,6 +608,50 @@ local function buildAsync()
 		end
 	end
 
+	local function renderTerritory(gang: GangRules.Gang)
+		local list = addList(322)
+		local held = 0
+		for order, territory in TerritoryClientService:GetAll() do
+			local isOurs = territory.HolderId == gang.Id
+			held += if isOurs then 1 else 0
+			local left = math.ceil((territory.LockedUntil - workspace:GetServerTimeNow()) / 60)
+			local detail = `Held by {territory.HolderName}`
+			if territory.HolderId == "" then
+				detail = "Free to take"
+			elseif isOurs then
+				detail = "Held by your gang"
+			elseif left > 0 then
+				detail ..= `, opens in {left} min`
+			end
+			Panel.createRow(
+				list,
+				order,
+				`{if territory.Emblem ~= "" then territory.Emblem else "🚩"} {territory.Name}`,
+				detail,
+				{
+					{
+						Text = "Show way",
+						IsQuiet = true,
+						OnPressed = function()
+							NavigationClientService:SetWaypoint({
+								Name = territory.Name,
+								Position = Vector2.new(territory.Position.X, territory.Position.Z),
+							})
+							panel:Close()
+						end,
+					},
+				}
+			)
+		end
+		Panel.createRow(
+			list,
+			0,
+			`You hold {held} of {TerritoryRules.MaxHeld}`,
+			`Each pays {formatMoney(TerritoryCatalog.Pay)} every {TerritoryRules.PaySeconds / 60} minutes`,
+			{}
+		)
+	end
+
 	local function renderLook(gang: GangRules.Gang)
 		look.Emblem, look.Color = gang.Emblem, gang.Color
 		addLookPicker(66, function()
@@ -678,6 +732,7 @@ local function buildAsync()
 			{ Page = "Roster" :: Page, Text = "Roster" },
 			{ Page = "Money" :: Page, Text = "Money" },
 			{ Page = "Headquarters" :: Page, Text = "HQ" },
+			{ Page = "Territory" :: Page, Text = "Territory" },
 		}
 		local canChangeLook = GangRules.can(gang, mine.Rank, "ChangeLook")
 		if canChangeLook then
@@ -700,6 +755,8 @@ local function buildAsync()
 			renderInvite(gang)
 		elseif page == "Headquarters" then
 			renderHeadquarters(gang, mine)
+		elseif page == "Territory" then
+			renderTerritory(gang)
 		elseif page == "Money" then
 			renderMoney(gang, mine)
 		else
@@ -732,6 +789,11 @@ local function buildAsync()
 	GangClientService:ObserveChanged(function()
 		view = GangClientService:GetView()
 		if panel:IsOpen() then
+			render()
+		end
+	end)
+	TerritoryClientService:ObserveHolders(function()
+		if page == "Territory" and panel:IsOpen() then
 			render()
 		end
 	end)

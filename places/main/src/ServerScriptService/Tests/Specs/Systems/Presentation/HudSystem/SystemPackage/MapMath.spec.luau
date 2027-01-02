@@ -33,6 +33,23 @@ describe("MapMath", function()
 		expect(MapMath.getAreaName(DATA, Vector2.new(200, 50))).toBeNil()
 	end)
 
+	it("cuts a district up between its centers, and leaves the rest of the map alone", function()
+		local centers = { West = Vector2.new(25, 20), East = Vector2.new(75, 20) }
+
+		local strips = MapMath.getStripsAsync(DATA, "North", centers, 10)
+
+		-- North reaches from 20 to 80 on x, and from the shore at 0 to 30 on z.
+		for id, left in { West = 20, East = 50 } :: { [string]: number } do
+			local area = 0
+			for _, strip in strips[id] do
+				area += strip[3] * 10
+				expect(strip[1] - strip[3] / 2).toBe(left)
+				expect(strip[2]).toBeLessThan(50)
+			end
+			expect(area).toBe(900)
+		end
+	end)
+
 	it("puts what is ahead of a turned map at its top", function()
 		-- Facing east, something 50 studs east is straight up, a quarter of the map away.
 		local view = { Center = Vector2.zero, Span = 200, Aspect = 2, Heading = math.pi / 2 }

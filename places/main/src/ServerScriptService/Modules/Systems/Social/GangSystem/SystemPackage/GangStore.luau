@@ -16,12 +16,18 @@ local Module = {}
 
 local store = nil :: DataStore?
 local memory = {} :: { [string]: any }
+local isOpen = false
 
 -- Without a name, or a store that can be reached, gangs only live as long as the server.
 function Module.openAsync(name: string, isPersistent: boolean)
 	if isPersistent then
 		store = DataStoreService:GetDataStore(name)
 	end
+	isOpen = true
+end
+
+function Module.isOpen(): boolean
+	return isOpen
 end
 
 -- Returns whether it worked. Every call here can fail when Roblox's servers are busy.
