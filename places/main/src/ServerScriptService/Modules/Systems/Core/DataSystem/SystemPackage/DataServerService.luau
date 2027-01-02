@@ -23,6 +23,7 @@ export type Config = {
 -- On the player: true while their profile is loaded and changes to it will be saved.
 const LOADED_ATTRIBUTE = "IsDataLoaded"
 const SAVE_SOON_SECONDS = 6
+const SAVE_TIMEOUT_SECONDS = 15
 
 local Module = {}
 
@@ -162,6 +163,28 @@ function Module:RequestSave(player: Player): boolean
 	end
 	profile:Save()
 	return true
+end
+
+--[[
+	Saves now, and returns whether the save got through. Use it before a change to
+	something saved elsewhere that the player's own save has to know about first.
+]]
+function Module:SaveAsync(player: Player): boolean
+	local profile = profiles[player]
+	if not profile or not profile:IsActive() then
+		return false
+	end
+	local isSaved = false
+	local connection = profile.OnAfterSave:Connect(function()
+		isSaved = true
+	end)
+	profile:Save()
+	local deadline = os.clock() + SAVE_TIMEOUT_SECONDS
+	while not isSaved and os.clock() < deadline and profile:IsActive() do
+		task.wait()
+	end
+	connection:Disconnect()
+	return isSaved
 end
 
 --[[

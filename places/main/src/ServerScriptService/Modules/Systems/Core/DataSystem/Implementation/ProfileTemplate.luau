@@ -52,7 +52,8 @@ export type Profile = {
 	},
 	Cosmetics: { Owned: { [string]: boolean }, Equipped: { [string]: string } },
 	Progression: { Level: number, Experience: number },
-	Gang: { Id: string, Rank: string },
+	-- Transfer is money on its way to or from the gang, below zero when taken out.
+	Gang: { Id: string, Transfer: { Id: string, GangId: string, Amount: number }? },
 	Businesses: {
 		Owned: {
 			[string]: {
@@ -97,7 +98,7 @@ Module.Template = {
 	Properties = { Owned = {}, Furniture = {} },
 	Cosmetics = { Owned = {}, Equipped = {} },
 	Progression = { Level = 1, Experience = 0 },
-	Gang = { Id = "", Rank = "" },
+	Gang = { Id = "" },
 	Businesses = { Owned = {} },
 	Market = { HeatUntil = 0, NextPickupAt = 0, Period = 0, Deals = {} },
 	Crime = { NextRobberyAt = 0, SentenceEndsAt = 0 },
