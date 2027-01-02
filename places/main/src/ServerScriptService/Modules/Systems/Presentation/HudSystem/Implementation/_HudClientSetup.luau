@@ -67,6 +67,34 @@ local function addBacking(frame: Frame)
 	Panel.create("UIStroke", { Color = Panel.BorderColor }, frame)
 end
 
+-- A soft red along the edges of the screen while the player is badly hurt.
+local function createHurtFrame(): ScreenGui
+	local gui = Panel.create("ScreenGui", {
+		Name = "Hurt",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = -1,
+		Enabled = false,
+	})
+	for index, corner in { Vector2.zero, Vector2.new(1, 0), Vector2.zero, Vector2.new(0, 1) } do
+		local isSide = index <= 2
+		local edge = Panel.create("Frame", {
+			AnchorPoint = corner,
+			Position = UDim2.fromScale(corner.X, corner.Y),
+			Size = if isSide then UDim2.fromScale(0.16, 1) else UDim2.fromScale(1, 0.2),
+			BackgroundColor3 = Panel.DangerColor,
+			BorderSizePixel = 0,
+		}, gui)
+		local isFar = corner ~= Vector2.zero
+		Panel.create("UIGradient", {
+			Rotation = if isSide then 0 else 90,
+			Transparency = if isFar then NumberSequence.new(1, 0.5) else NumberSequence.new(0.5, 1),
+		}, edge)
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return gui
+end
+
 local function showVitalsAsync()
 	local cluster = HudClientService:CreateCluster(
 		"Vitals",
@@ -79,6 +107,7 @@ local function showVitalsAsync()
 	addBacking(cluster)
 	local setHealth = createBar("❤", 0, cluster)
 	local setStamina = createBar("⚡", 1, cluster)
+	local hurtFrame = createHurtFrame()
 	while true do
 		local character = Players.LocalPlayer.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -90,6 +119,11 @@ local function showVitalsAsync()
 			tostring(math.ceil(health)),
 			if fraction <= LOW_HEALTH then Panel.DangerColor else Panel.AccentColor
 		)
+		local isHurt = health > 0 and fraction <= LOW_HEALTH
+		if isHurt and not hurtFrame.Enabled then
+			NoticeClientService:Show("❤ Low health. Get away and rest to recover.")
+		end
+		hurtFrame.Enabled = isHurt
 		local stamina, isExhausted = MovementClientService:GetStamina()
 		setStamina(
 			stamina,
